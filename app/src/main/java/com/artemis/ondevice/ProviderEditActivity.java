@@ -8,6 +8,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,8 +29,10 @@ import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -102,6 +107,20 @@ public class ProviderEditActivity extends AppCompatActivity {
             delete.setOnClickListener(v -> confirmDelete());
         }
         renderModels();
+        // A realtime address that was derived from the base URL follows it when the base URL changes.
+        url.addTextChangedListener(new android.text.TextWatcher() {
+            private String before = "";
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                before = String.valueOf(s);
+            }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                String old = ProviderStore.realtimeUrlFor(before);
+                if (!old.isEmpty() && old.equals(String.valueOf(realtimeUrl.getText()).trim())) {
+                    realtimeUrl.setText(ProviderStore.realtimeUrlFor(String.valueOf(s)));
+                }
+            }
+        });
 
         // Some keyboards (Gboard) hide clipboard paste in password fields; read the clipboard directly.
         findViewById(R.id.paste_key).setOnClickListener(v -> {
@@ -155,13 +174,18 @@ public class ProviderEditActivity extends AppCompatActivity {
     // ------------------------------------------------------------------ models
 
     private void addModel(String raw) {
+        if (putModel(raw)) renderModels();
+    }
+
+    /** Adds the model without redrawing; true if it was new. */
+    private boolean putModel(String raw) {
         String m = raw.trim();
-        if (m.isEmpty()) return;
-        for (ProviderStore.ModelSpec s : models) if (s.id.equals(m)) return;
+        if (m.isEmpty()) return false;
+        for (ProviderStore.ModelSpec s : models) if (s.id.equals(m)) return false;
         ProviderStore.ModelSpec spec = new ProviderStore.ModelSpec(m);
         spec.kind = ProviderStore.ModelSpec.guessKind(m);
         models.add(spec);
-        renderModels();
+        return true;
     }
 
     /** Which models the bundled price table knows; a price typed above overrides it. */
@@ -185,17 +209,21 @@ public class ProviderEditActivity extends AppCompatActivity {
 
     private void renderModels() {
         renderPriceMatches();
+        fillRealtimeUrl();
         modelChips.removeAllViews();
         for (final ProviderStore.ModelSpec m : models) {
             Chip c = new Chip(this);
-            c.setText(m.realtime() ? getString(R.string.model_kind_realtime_chip, m.id) : m.id);
+            c.setText(m.realtime() ? getString(R.string.model_kind_realtime_chip, m.id)
+                    : m.screenshot ? m.id : getString(R.string.model_text_only_chip, m.id));
             c.setCloseIconVisible(true);
-            // Tap: switch between a task model and a realtime voice model.
+            // Tap: a task model with screenshots, a text-only task model, or a realtime voice model.
             c.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
                     .setTitle(m.id)
                     .setSingleChoiceItems(new CharSequence[]{getString(R.string.model_kind_chat),
-                            getString(R.string.model_kind_realtime)}, m.realtime() ? 1 : 0, (d, which) -> {
-                        m.kind = which == 1 ? ProviderStore.ModelSpec.KIND_REALTIME : ProviderStore.ModelSpec.KIND_CHAT;
+                                    getString(R.string.model_kind_text_only), getString(R.string.model_kind_realtime)},
+                            m.realtime() ? 2 : m.screenshot ? 0 : 1, (d, which) -> {
+                        m.kind = which == 2 ? ProviderStore.ModelSpec.KIND_REALTIME : ProviderStore.ModelSpec.KIND_CHAT;
+                        if (which != 2) m.screenshot = which == 0;
                         d.dismiss();
                         renderModels();
                     })
@@ -206,6 +234,18 @@ public class ProviderEditActivity extends AppCompatActivity {
             });
             modelChips.addView(c);
         }
+    }
+
+    /**
+     * With a realtime voice model and no realtime address yet, use the base URL's host: the key is
+     * issued for one host, and a different one is refused with 401.
+     */
+    private void fillRealtimeUrl() {
+        boolean anyRealtime = false;
+        for (ProviderStore.ModelSpec m : models) anyRealtime |= m.realtime();
+        if (!anyRealtime || !String.valueOf(realtimeUrl.getText()).trim().isEmpty()) return;
+        String derived = ProviderStore.realtimeUrlFor(String.valueOf(url.getText()));
+        if (!derived.isEmpty()) realtimeUrl.setText(derived);
     }
 
     // ------------------------------------------------------------------ form
@@ -257,19 +297,64 @@ public class ProviderEditActivity extends AppCompatActivity {
                 return;
             }
             ProviderStore.upsert(this, p, String.valueOf(key.getText()));
-            List<ProviderStore.ModelSpec> chat = p.models(false);
+            // A task or voice model of this service that was removed or changed kind is unset.
+            final List<ProviderStore.ModelSpec> chat = p.models(false);
             ProviderStore.Active a = ProviderStore.getActive(this);
-            if (!chat.isEmpty() && (a == null || (a.provider.equals(p.id) && !chat.contains(p.model(a.model))))) {
-                ProviderStore.setActive(this, p.id, chat.get(0).id);
-            } else if (chat.isEmpty() && a != null && a.provider.equals(p.id)) {
+            if (a != null && a.provider.equals(p.id) && !chat.contains(p.model(a.model))) {
                 ProviderStore.setActive(this, null, null);
+                a = null;
             }
-            List<ProviderStore.ModelSpec> voice = p.models(true);
+            final List<ProviderStore.ModelSpec> voice = p.models(true);
             ProviderStore.Active v = ProviderStore.getVoice(this);
             if (v != null && v.provider.equals(p.id) && !voice.contains(p.model(v.model))) {
-                ProviderStore.setVoice(this, null, null); // that voice model was removed or changed kind
+                ProviderStore.setVoice(this, null, null);
+                v = null;
             }
-            finish();
+            // Then ask for whichever is still missing, rather than quietly taking the first model.
+            final boolean askTask = a == null && !chat.isEmpty();
+            final boolean askVoice = v == null && !voice.isEmpty();
+            final String pid = p.id;
+            Runnable voiceStep = () -> {
+                if (askVoice) chooseModel(pid, voice, true, this::finish);
+                else finish();
+            };
+            if (askTask) chooseModel(pid, chat, false, voiceStep);
+            else voiceStep.run();
+        } catch (Exception e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** One candidate is taken (and said); several are offered, with "Later" leaving it unset. */
+    private void chooseModel(String providerId, List<ProviderStore.ModelSpec> candidates, boolean voice, Runnable then) {
+        if (candidates.size() == 1) {
+            setModel(providerId, candidates.get(0).id, voice);
+            then.run();
+            return;
+        }
+        CharSequence[] labels = new CharSequence[candidates.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = candidates.get(i).id;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(voice ? R.string.choose_voice_model_title : R.string.choose_task_model_title)
+                .setItems(labels, (d, which) -> {
+                    setModel(providerId, candidates.get(which).id, voice);
+                    then.run();
+                })
+                .setNegativeButton(R.string.choose_later, (d, w) -> then.run())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void setModel(String providerId, String model, boolean voice) {
+        try {
+            if (voice) {
+                ProviderStore.setVoice(this, providerId, model);
+                SentenceModel.downloadIfUnmetered(this); // calls need it; mobile data waits for Settings
+            } else {
+                ProviderStore.setActive(this, providerId, model);
+            }
+            Toast.makeText(this, getString(voice ? R.string.voice_model_set : R.string.task_model_set, model),
+                    Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -331,10 +416,95 @@ public class ProviderEditActivity extends AppCompatActivity {
                 if (isDestroyed()) return;
                 setBusy(null);
                 fetchButton.setText(R.string.fetch_models);
-                if (got != null) for (String m : got) addModel(m);
-                Toast.makeText(this, out, Toast.LENGTH_LONG).show();
+                if (got != null) pickModels(got);
+                else Toast.makeText(this, out, Toast.LENGTH_LONG).show();
             });
         });
+    }
+
+    /**
+     * The service's models, minus those already listed and those that can neither run tasks nor
+     * hold a call; nothing is ticked, so only what the user picks is added.
+     */
+    private void pickModels(List<String> fetched) {
+        final List<String> ids = new ArrayList<>();
+        int hidden = 0;
+        for (String raw : fetched) {
+            String m = raw.trim();
+            if (m.isEmpty() || ids.contains(m)) continue;
+            boolean listed = false;
+            for (ProviderStore.ModelSpec s : models) listed |= s.id.equals(m);
+            if (listed) continue;
+            if (!ProviderStore.ModelSpec.usable(m)) {
+                hidden++;
+                continue;
+            }
+            ids.add(m);
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, R.string.pick_models_none_new, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final Set<String> picked = new LinkedHashSet<>();
+        final List<String> shown = new ArrayList<>(ids);
+        final ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_multiple_choice, new ArrayList<String>());
+        final ListView list = new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        list.setAdapter(adapter);
+        final Runnable refill = () -> {
+            adapter.clear();
+            for (String m : shown) {
+                adapter.add(ProviderStore.ModelSpec.KIND_REALTIME.equals(ProviderStore.ModelSpec.guessKind(m))
+                        ? getString(R.string.model_kind_realtime_chip, m) : m);
+            }
+            for (int i = 0; i < shown.size(); i++) list.setItemChecked(i, picked.contains(shown.get(i)));
+        };
+        list.setOnItemClickListener((parent, view, position, rowId) -> {
+            String m = shown.get(position);
+            if (list.isItemChecked(position)) picked.add(m);
+            else picked.remove(m);
+        });
+
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        TextInputEditText filter = new TextInputEditText(this);
+        filter.setHint(R.string.pick_models_filter);
+        filter.setSingleLine(true);
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                String q = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                shown.clear();
+                for (String m : ids) if (q.isEmpty() || m.toLowerCase(java.util.Locale.ROOT).contains(q)) shown.add(m);
+                refill.run();
+            }
+        });
+        box.addView(filter);
+        if (hidden > 0) {
+            TextView note = new TextView(this);
+            note.setText(getString(R.string.pick_models_hidden, hidden));
+            note.setTextColor(getColor(R.color.text_secondary));
+            note.setPadding(0, pad / 4, 0, pad / 4);
+            box.addView(note);
+        }
+        box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                (int) (360 * getResources().getDisplayMetrics().density)));
+        refill.run();
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.pick_models_title) + " (" + ids.size() + ")")
+                .setView(box)
+                .setPositiveButton(R.string.pick_models_add, (d, w) -> {
+                    boolean added = false;
+                    for (String m : ids) if (picked.contains(m)) added |= putModel(m);
+                    if (added) renderModels();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private void test() {

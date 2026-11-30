@@ -111,8 +111,11 @@ public class AgentService extends Service implements RunState.Listener {
         final Context ctx = this;
         ProviderStore.Active active = ProviderStore.getActive(ctx);
         final ProviderStore.Provider provider = active == null ? null : ProviderStore.get(ctx, active.provider);
+        // Screenshots: on in Settings and the task model takes images (text-only models get the element list).
+        ProviderStore.ModelSpec spec = provider == null ? null : provider.model(active.model);
         final RunRecord run = RunRecord.start(runId, task, provider == null ? "" : provider.id,
-                active == null ? "" : active.model, AppSettings.maxSteps(ctx), AppSettings.screenshot(ctx));
+                active == null ? "" : active.model, AppSettings.maxSteps(ctx),
+                AppSettings.screenshot(ctx) && (spec == null || spec.screenshot));
         RunState.begin(run);
         AppLog.i(AppLog.AGENT, "run " + run.id + " start: task " + (task == null ? 0 : task.length()) + " chars, model "
                 + (provider == null ? "none" : provider.id + " / " + run.model) + ", max steps " + run.maxSteps

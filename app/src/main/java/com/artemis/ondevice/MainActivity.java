@@ -43,7 +43,7 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
     private final RunAdapter adapter = new RunAdapter();
     private TextInputEditText taskInput;
     private Chip modelChip;
-    private View setupCard, setupA11y, setupModel, composerCard, liveCard, emptyHistory;
+    private View setupCard, setupA11y, setupModel, setupVoice, setupSentence, composerCard, liveCard, emptyHistory;
     private TextView liveStatus, liveElapsed, liveTask, liveLast;
     private String lastRenderedRunEnd;
 
@@ -71,6 +71,8 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
         setupCard = findViewById(R.id.setup_card);
         setupA11y = findViewById(R.id.setup_a11y);
         setupModel = findViewById(R.id.setup_model);
+        setupVoice = findViewById(R.id.setup_voice);
+        setupSentence = findViewById(R.id.setup_sentence);
         composerCard = findViewById(R.id.composer_card);
         liveCard = findViewById(R.id.live_card);
         liveStatus = findViewById(R.id.live_status);
@@ -87,8 +89,14 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
         });
         findViewById(R.id.setup_a11y_button).setOnClickListener(
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        findViewById(R.id.setup_model_button).setOnClickListener(
-                v -> startActivity(new Intent(this, ProviderEditActivity.class)));
+        // No service yet: add one. A service but no task model chosen ("Later"): pick it in Settings.
+        findViewById(R.id.setup_model_button).setOnClickListener(v -> startActivity(ProviderStore.list(this).isEmpty()
+                ? new Intent(this, ProviderEditActivity.class) : SettingsPages.open(this, "model")));
+        findViewById(R.id.setup_voice_button).setOnClickListener(
+                v -> startActivity(SettingsPages.open(this, "voice")));
+        // Settings > Voice downloads it, and warns first on mobile data.
+        findViewById(R.id.setup_sentence_button).setOnClickListener(
+                v -> startActivity(SettingsPages.open(this, "voice")));
         findViewById(R.id.start_button).setOnClickListener(v -> start());
         findViewById(R.id.live_stop).setOnClickListener(v -> AgentService.stop(this));
         findViewById(R.id.live_details).setOnClickListener(v -> {
@@ -207,7 +215,8 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
             return;
         }
         if (ProviderStore.getActive(this) == null) {
-            startActivity(new Intent(this, ProviderEditActivity.class));
+            startActivity(ProviderStore.list(this).isEmpty()
+                    ? new Intent(this, ProviderEditActivity.class) : SettingsPages.open(this, "model"));
             return;
         }
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(taskInput.getWindowToken(), 0);
@@ -226,9 +235,25 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
     private void renderSetup() {
         boolean a11y = AgentAccessibilityService.get() != null;
         ProviderStore.Active active = ProviderStore.getActive(this);
+        // Voice calls are optional: their rows show only once voice wake-up is on.
+        boolean voiceOn = AppSettings.voice(this);
+        boolean callModel = ProviderStore.getVoice(this) != null;
+        SentenceModel.State sentence = SentenceModel.state(this);
+        boolean needCallModel = voiceOn && !callModel;
+        boolean needSentence = voiceOn && callModel
+                && sentence != SentenceModel.State.READY && sentence != SentenceModel.State.DOWNLOADING;
         setupA11y.setVisibility(a11y ? View.GONE : View.VISIBLE);
         setupModel.setVisibility(active != null ? View.GONE : View.VISIBLE);
-        setupCard.setVisibility(a11y && active != null ? View.GONE : View.VISIBLE);
+        if (active == null) {
+            boolean anyService = !ProviderStore.list(this).isEmpty();
+            ((TextView) ((ViewGroup) setupModel).getChildAt(0)).setText(
+                    anyService ? R.string.setup_task_model : R.string.setup_model);
+            ((TextView) findViewById(R.id.setup_model_button)).setText(
+                    anyService ? R.string.action_choose : R.string.action_add_model);
+        }
+        setupVoice.setVisibility(needCallModel ? View.VISIBLE : View.GONE);
+        setupSentence.setVisibility(needSentence ? View.VISIBLE : View.GONE);
+        setupCard.setVisibility(a11y && active != null && !needCallModel && !needSentence ? View.GONE : View.VISIBLE);
         modelChip.setText(active == null ? getString(R.string.model_none) : active.model + " · " + active.provider);
     }
 

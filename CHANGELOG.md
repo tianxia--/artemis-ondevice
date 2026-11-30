@@ -6,8 +6,19 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Setting up a model service is clearer:
+  - "Fetch models" opens a list to pick from (searchable, nothing ticked) instead of adding every model the service has. Models that can neither run tasks nor hold a call (speech recognition, speech synthesis, live translation, embeddings) are left out of the list.
+  - Saving no longer quietly makes the first model the task model: with several candidates you choose the task model (and the voice call model) or leave it for later. A single candidate is taken and the app says so.
+  - New preset 阿里云百炼 with its base URL, realtime voice URL, two task models and two Qwen-Audio realtime models.
+  - The realtime voice URL fills in from the base URL's host when a realtime model is added, and follows the base URL while it is still the derived one. The hint says why: a key works only on the host it was issued for, and another host fails with 401.
+  - Only realtime models that can hold a voice call are guessed as voice models; `*-asr-*`, `*-tts-*`, `*-livetranslate-*` and `*-s2s-*` realtime models are not.
+  - A task model can be marked text only (tap its chip). Text-only models get the element list without screenshots. Models saved before keep sending screenshots.
+  - Home lists what is still missing: the accessibility service, a task model (or choosing one, when a service exists), and, with voice wake-up on, the voice call model and the sentence recognizer download.
+
 ### Fixed
 - Voice calls let through someone talking next to you: their speech ran into your sentence without a pause, and the voiceprint judged the whole sentence by its first seconds, where your voice dominated. The voiceprint now checks every 1.5 s, and only your parts are recognized again; a sentence with none of yours is ignored (without the sentence recognizer, at least half of it must be yours). Someone else's voice no longer cuts off the reply either: cutting in waits until 1.5 s of your voice is confirmed.
+- "Fetch models" froze the model service page (app not responding) when the service lists hundreds of models: every model redrew the whole list. The list is now drawn once after all models are added.
 
 ## [0.4.0] - 2026-11-17
 

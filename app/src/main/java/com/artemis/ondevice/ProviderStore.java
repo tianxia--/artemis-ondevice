@@ -53,21 +53,45 @@ final class ProviderStore {
         int contextWindow = 128000;
         int maxTokens = 8192;
         boolean reasoning = false;
-        boolean image = false;
+        /**
+         * Task models: send the screenshot with each step. Off for text-only models, which then get
+         * the element list alone (a service may accept the image and quietly ignore it).
+         */
+        boolean screenshot = true;
 
         ModelSpec(String id) { this.id = id; }
 
         JSONObject toJson() throws Exception {
             return new JSONObject().put("id", id).put("name", name)
                     .put("context_window", contextWindow).put("max_tokens", maxTokens)
-                    .put("reasoning", reasoning).put("image", image).put("kind", kind);
+                    .put("reasoning", reasoning).put("screenshot", screenshot).put("kind", kind);
         }
 
         boolean realtime() { return KIND_REALTIME.equals(kind); }
 
+        /**
+         * Realtime models that only transcribe, speak or translate: they cannot hold a voice call
+         * and cannot run tasks either.
+         */
+        private static final String[] SPEECH_ONLY = {"asr", "tts", "livetranslate", "s2s", "transcri"};
+        /** Models that return vectors or scores, not text. */
+        private static final String[] NOT_TEXT = {"embedding", "rerank"};
+
         /** The kind a new model probably is, from its name. */
         static String guessKind(String id) {
-            return id.toLowerCase(java.util.Locale.ROOT).contains("realtime") ? KIND_REALTIME : KIND_CHAT;
+            String s = id.toLowerCase(java.util.Locale.ROOT);
+            return s.contains("realtime") && !containsAny(s, SPEECH_ONLY) ? KIND_REALTIME : KIND_CHAT;
+        }
+
+        /** False for models that can neither run tasks nor hold a voice call (speech-only, embeddings). */
+        static boolean usable(String id) {
+            String s = id.toLowerCase(java.util.Locale.ROOT);
+            return !containsAny(s, NOT_TEXT) && !(s.contains("realtime") && containsAny(s, SPEECH_ONLY));
+        }
+
+        private static boolean containsAny(String s, String[] parts) {
+            for (String p : parts) if (s.contains(p)) return true;
+            return false;
         }
 
         static ModelSpec fromJson(JSONObject o) {
@@ -76,7 +100,8 @@ final class ProviderStore {
             m.contextWindow = o.optInt("context_window", 128000);
             m.maxTokens = o.optInt("max_tokens", 8192);
             m.reasoning = o.optBoolean("reasoning", false);
-            m.image = o.optBoolean("image", false);
+            // Older files have "image", which nothing read: screenshots were always sent, so keep that.
+            m.screenshot = o.optBoolean("screenshot", true);
             m.kind = KIND_REALTIME.equals(o.optString("kind")) ? KIND_REALTIME : KIND_CHAT;
             return m;
         }
@@ -156,6 +181,16 @@ final class ProviderStore {
 
     static Map<String, Provider> presets() {
         Map<String, Provider> out = new LinkedHashMap<>();
+        // Bailian (DashScope): the key works only on the host it was issued for, so the realtime
+        // address shares the base URL's host. A workspace host (ws-….maas.aliyuncs.com) replaces both.
+        Provider bailian = preset("bailian", "阿里云百炼",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1", API_OPENAI, Arrays.asList(
+                        spec("qwen3.8-flash", "Qwen3.8-Flash", true),
+                        spec("qwen3.7-plus", "Qwen3.7-Plus", true),
+                        realtime("qwen-audio-3.1-realtime-plus"),
+                        realtime("qwen-audio-3.0-realtime-plus")));
+        bailian.realtimeUrl = realtimeUrlFor(bailian.baseUrl);
+        out.put("阿里云百炼（国内）", bailian);
         List<ModelSpec> glm = Arrays.asList(
                 spec("glm-5v-turbo", "GLM-5V-Turbo", true),
                 spec("glm-5.1", "GLM-5.1", false),
@@ -175,12 +210,31 @@ final class ProviderStore {
         return out;
     }
 
-    private static ModelSpec spec(String id, String name, boolean image) {
+    private static ModelSpec spec(String id, String name, boolean screenshot) {
         ModelSpec m = new ModelSpec(id);
         m.name = name;
-        m.image = image;
+        m.screenshot = screenshot;
         m.reasoning = true;
         return m;
+    }
+
+    private static ModelSpec realtime(String id) {
+        ModelSpec m = new ModelSpec(id);
+        m.kind = ModelSpec.KIND_REALTIME;
+        return m;
+    }
+
+    /**
+     * The usual realtime voice address for a base URL: same host, /api-ws/v1/realtime. Empty when
+     * the base URL has no host. The key is tied to the host, so another host fails with 401.
+     */
+    static String realtimeUrlFor(String baseUrl) {
+        try {
+            String host = android.net.Uri.parse(baseUrl == null ? "" : baseUrl.trim()).getHost();
+            return host == null || host.isEmpty() ? "" : "wss://" + host + "/api-ws/v1/realtime";
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private static Provider preset(String id, String name, String url, String api, List<ModelSpec> models) {
