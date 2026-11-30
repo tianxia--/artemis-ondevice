@@ -378,26 +378,19 @@
                             android:layout_height="wrap_content"
                             android:textAppearance="@style/TextAppearance.Artemis.Caption" />
 
+                        <!-- One row per enrolled person (name, delete), filled in code -->
                         <LinearLayout
+                            android:id="@+id/voiceprint_list"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+                            android:orientation="vertical" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/voiceprint_enroll"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/voiceprint_enroll" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/voiceprint_delete"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:text="@string/delete" />
-                        </LinearLayout>
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/voiceprint_enroll"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/voiceprint_enroll" />
 
                         <TextView
                             android:layout_width="match_parent"

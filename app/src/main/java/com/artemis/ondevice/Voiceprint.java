@@ -17,9 +17,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The user's voiceprint: a speaker embedding (3D-Speaker CAM++, assets/voice/spk/) averaged over
- * a few recorded sentences, kept only in the app's private files and never sent anywhere. Voice
- * calls compare each sentence with it and ignore other people's.
+ * Voiceprints of the people who may talk to the phone (the user, family): one speaker embedding
+ * each (3D-Speaker CAM++, assets/voice/spk/) averaged over a few recordings, kept only in the
+ * app's private files and never sent anywhere. Voice calls compare each sentence with all of them
+ * and ignore everyone else. The model does not care what is said, so a child who cannot read can
+ * repeat after the phone or just talk.
  */
 final class Voiceprint {
 
@@ -87,35 +89,94 @@ final class Voiceprint {
 
     // ------------------------------------------------------------------ storage
 
-    static boolean enrolled(Context ctx) {
-        return new File(ctx.getFilesDir(), FILE).exists();
-    }
-
-    static float[] load(Context ctx) {
-        File f = new File(ctx.getFilesDir(), FILE);
-        if (!f.exists()) return null;
-        try {
-            JSONArray a = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).getJSONArray("embedding");
-            float[] v = new float[a.length()];
-            for (int i = 0; i < v.length; i++) v[i] = (float) a.getDouble(i);
-            return v;
-        } catch (Exception e) {
-            return null;
+    /** One enrolled person: a name the user gave and their averaged embedding. */
+    static final class Person {
+        final String id;
+        final String name;
+        final float[] embedding;
+        Person(String id, String name, float[] embedding) {
+            this.id = id;
+            this.name = name;
+            this.embedding = embedding;
         }
     }
 
-    static void save(Context ctx, float[] embedding) throws Exception {
-        JSONArray a = new JSONArray();
-        for (float x : embedding) a.put((double) x);
+    static boolean enrolled(Context ctx) {
+        return !list(ctx).isEmpty();
+    }
+
+    /**
+     * Everyone enrolled, in the order added. The file is {"people":[{id,name,embedding}]}; an older
+     * single {"embedding":[...]} reads as one person, saved under a default name on the next change.
+     */
+    static synchronized java.util.List<Person> list(Context ctx) {
+        java.util.List<Person> out = new java.util.ArrayList<>();
+        File f = new File(ctx.getFilesDir(), FILE);
+        if (!f.exists()) return out;
+        try {
+            JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            JSONArray people = o.optJSONArray("people");
+            if (people == null && o.has("embedding")) {
+                out.add(new Person("p1", ctx.getString(R.string.voiceprint_default_name), floats(o.getJSONArray("embedding"))));
+                return out;
+            }
+            for (int i = 0; people != null && i < people.length(); i++) {
+                JSONObject p = people.getJSONObject(i);
+                out.add(new Person(p.optString("id", "p" + (i + 1)), p.optString("name"), floats(p.getJSONArray("embedding"))));
+            }
+        } catch (Exception e) {
+            AppLog.w(AppLog.VOICE, "voiceprint file unreadable: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /** The embeddings to compare a sentence with; empty when nobody is enrolled. */
+    static java.util.List<float[]> embeddings(Context ctx) {
+        java.util.List<float[]> out = new java.util.ArrayList<>();
+        for (Person p : list(ctx)) out.add(p.embedding);
+        return out;
+    }
+
+    static synchronized void add(Context ctx, String name, float[] embedding) throws Exception {
+        java.util.List<Person> people = list(ctx);
+        int n = 1;
+        for (Person p : people) {
+            try {
+                n = Math.max(n, Integer.parseInt(p.id.substring(1)) + 1);
+            } catch (RuntimeException ignored) {
+                // not ours
+            }
+        }
+        people.add(new Person("p" + n, name, embedding));
+        write(ctx, people);
+    }
+
+    static synchronized void remove(Context ctx, String id) throws Exception {
+        java.util.List<Person> people = list(ctx);
+        java.util.Iterator<Person> it = people.iterator();
+        while (it.hasNext()) if (it.next().id.equals(id)) it.remove();
+        if (people.isEmpty()) new File(ctx.getFilesDir(), FILE).delete();
+        else write(ctx, people);
+    }
+
+    private static void write(Context ctx, java.util.List<Person> people) throws Exception {
+        JSONArray arr = new JSONArray();
+        for (Person p : people) {
+            JSONArray a = new JSONArray();
+            for (float x : p.embedding) a.put((double) x);
+            arr.put(new JSONObject().put("id", p.id).put("name", p.name).put("embedding", a));
+        }
         File tmp = new File(ctx.getFilesDir(), FILE + ".tmp");
         try (FileOutputStream o = new FileOutputStream(tmp)) {
-            o.write(new JSONObject().put("embedding", a).put("model", "campplus-zh-cn")
+            o.write(new JSONObject().put("people", arr).put("model", "campplus-zh-cn")
                     .toString().getBytes(StandardCharsets.UTF_8));
         }
         if (!tmp.renameTo(new File(ctx.getFilesDir(), FILE))) throw new IOException("Cannot save the voiceprint");
     }
 
-    static void delete(Context ctx) {
-        new File(ctx.getFilesDir(), FILE).delete();
+    private static float[] floats(JSONArray a) throws org.json.JSONException {
+        float[] v = new float[a.length()];
+        for (int i = 0; i < v.length; i++) v[i] = (float) a.getDouble(i);
+        return v;
     }
 }

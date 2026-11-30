@@ -20,6 +20,7 @@ All notable changes to this project are listed here. The format follows
   - "Turn on" (Home and Settings) first says where the switch is (Accessibility > Installed services > Artemis On-Device), then opens the Accessibility page. Phones that support it highlight Artemis there.
   - Development builds only: with `WRITE_SECURE_SETTINGS` granted over adb, the app turns the service back on by itself when it starts. Users are never asked for this.
 - "打开番茄阅读"-style tasks (only opening one app) open the app directly without a model call: about 3 s and no tokens instead of several model turns.
+- Several voiceprints (Settings > Voice): add each person who may talk to the phone, by name, and delete them one by one; voice calls listen to anyone enrolled and ignore the rest. Recording asks for a name and a way: read three sentences, repeat five short sentences after the phone's voice (children who cannot read), or just talk five times (count, sing a song). An existing voiceprint is kept as the first person.
 - The screen stays on while a task runs; the agent's gestures do not count as activity, so the screen timeout used to turn it off mid-task.
 
 ### Fixed

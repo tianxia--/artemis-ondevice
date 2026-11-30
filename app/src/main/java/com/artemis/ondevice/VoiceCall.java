@@ -452,8 +452,9 @@ final class VoiceCall implements RealtimeSocket.Listener {
     // ------------------------------------------------------------------ main loop (caller thread)
 
     private void talk() throws InterruptedException {
-        float[] voiceprint = Voiceprint.load(ctx);
-        sentence = new SentenceAudio(IN_RATE, voiceprint == null ? null : s -> engine.voiceScore(voiceprint, s));
+        // Everyone enrolled counts as "you" (the user, family); the closest voiceprint decides.
+        java.util.List<float[]> voiceprints = Voiceprint.embeddings(ctx);
+        sentence = new SentenceAudio(IN_RATE, voiceprints.isEmpty() ? null : s -> engine.voiceScore(voiceprints, s));
         status.accept(ctx.getString(R.string.voice_call_talking));
         show(VoiceCallPanel.State.LISTENING);
         long start = System.currentTimeMillis();

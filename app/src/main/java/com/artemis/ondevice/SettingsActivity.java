@@ -334,11 +334,40 @@ public class SettingsActivity extends AppCompatActivity {
 
     /** Everyone enrolled, each with a delete button; "Add" records one more person. */
     private void renderVoiceprint() {
-        boolean on = Voiceprint.enrolled(this);
-        ((TextView) findViewById(R.id.voiceprint_state)).setText(on ? R.string.voiceprint_on : R.string.voiceprint_none);
+        java.util.List<Voiceprint.Person> people = Voiceprint.list(this);
+        ((TextView) findViewById(R.id.voiceprint_state)).setText(people.isEmpty() ? getString(R.string.voiceprint_none)
+                : getString(R.string.voiceprint_on_n, people.size()));
         ((com.google.android.material.button.MaterialButton) findViewById(R.id.voiceprint_enroll))
-                .setText(on ? R.string.voiceprint_reenroll : R.string.voiceprint_enroll);
-        findViewById(R.id.voiceprint_delete).setVisibility(on ? View.VISIBLE : View.GONE);
+                .setText(people.isEmpty() ? R.string.voiceprint_enroll : R.string.voiceprint_add);
+        android.widget.LinearLayout list = findViewById(R.id.voiceprint_list);
+        list.removeAllViews();
+        for (Voiceprint.Person p : people) {
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(p.name);
+            name.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+            row.addView(name, new android.widget.LinearLayout.LayoutParams(0,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            com.google.android.material.button.MaterialButton delete = new com.google.android.material.button.MaterialButton(
+                    this, null, com.google.android.material.R.attr.borderlessButtonStyle);
+            delete.setText(R.string.delete);
+            delete.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                    .setMessage(getString(R.string.confirm_delete_voiceprint_of, p.name))
+                    .setPositiveButton(R.string.delete, (d, w) -> {
+                        try {
+                            Voiceprint.remove(this, p.id);
+                            AppLog.i(AppLog.SETTINGS, "voiceprint removed, " + Voiceprint.list(this).size() + " left");
+                        } catch (Exception e) {
+                            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                        renderVoiceprint();
+                    })
+                    .setNegativeButton(R.string.cancel, null)
+                    .show());
+            row.addView(delete);
+            list.addView(row);
+        }
     }
 
     /** Language tags in picker order; "" follows the system language. */

@@ -317,21 +317,17 @@
     <string name="wake_word_no_models">The voice models are not packaged, so the wake word cannot be changed</string>
     <string name="wake_word_bad_char">\"%1$s\" cannot be used in a wake word; pick another character</string>
     <string name="wake_word_saved">Wake word changed to \"%1$s\"</string>
-    <string name="voiceprint_label">Voiceprint: only listen to you</string>
-    <string name="voiceprint_hint">Once recorded, voice calls ignore other people talking nearby. Read three sentences, 4 s each; the voiceprint stays on the phone and is never uploaded. Very short replies (\"好\", \"停\") are not checked.</string>
+    <string name="voiceprint_label">Voiceprints: only listen to your household</string>
+    <string name="voiceprint_hint">Record each person once. Voice calls then ignore anyone without a voiceprint. Readers read three sentences; children can pick \"Repeat after the phone\" or \"Just talk\", five recordings each. Voiceprints stay on the phone and are never uploaded. Very short words (\"OK\", \"stop\") are not checked. Note: anyone with a voiceprint can confirm sensitive actions by voice.</string>
     <string name="voiceprint_none">Not recorded</string>
-    <string name="voiceprint_on">Recorded: calls only listen to you</string>
     <string name="voiceprint_enroll">Record voiceprint</string>
-    <string name="voiceprint_reenroll">Record again</string>
     <string name="voiceprint_title">Record voiceprint</string>
     <string name="voiceprint_read">Sentence %1$d of %2$d. Tap Start and read it at your normal volume:\n\n\"%3$s\"</string>
     <string name="voiceprint_record">Start</string>
     <string name="voiceprint_recording">Recording (%1$d s)…</string>
     <string name="voiceprint_too_quiet">Didn\'t catch that. Move closer and read it again.</string>
     <string name="voiceprint_failed">Recording failed: %1$s</string>
-    <string name="voiceprint_saved">Voiceprint saved</string>
     <string name="voiceprint_no_model">The voiceprint model is not packaged (scripts/fetch-voice.sh)</string>
-    <string name="confirm_delete_voiceprint">Delete the voiceprint? Voice calls will then listen to everyone.</string>
     <string name="sentence_model_label">Sentence recognizer (more accurate calls)</string>
     <string name="sentence_model_missing">Not downloaded yet (about 78 MB). Without it calls use the small recognizer, which makes more mistakes</string>
     <string name="sentence_model_downloading">Downloading %d%%</string>
@@ -348,6 +344,36 @@
     <string name="sentence_model_paused">Paused at %d%%: the phone left Wi-Fi, so it stopped to save mobile data. The next call on Wi-Fi continues it, or tap Continue</string>
     <string name="sentence_model_resume">Continue</string>
     <string name="confirm_delete_sentence_model">Delete the sentence recognizer? Calls go back to the small recognizer; you can download it again later.</string>
+    <string name="voiceprint_on_n">%d people recorded; calls only listen to them</string>
+    <string name="voiceprint_add">Add another person</string>
+    <string name="voiceprint_default_name">Me</string>
+    <string name="voiceprint_person_n">Family %d</string>
+    <string name="voiceprint_name_hint">Name (e.g. Dad, Mom, Lily)</string>
+    <string name="voiceprint_mode_read">Read sentences (can read)</string>
+    <string name="voiceprint_mode_repeat">Repeat after the phone (children who cannot read)</string>
+    <string name="voiceprint_mode_free">Just talk (count, sing a song)</string>
+    <string name="voiceprint_next">Next</string>
+    <string name="voiceprint_title_for">Voiceprint: %1$s</string>
+    <string name="voiceprint_repeat">Recording %1$d of %2$d. Tap the button: the phone says a sentence first, then say it after it:\n\n\"%3$s\"</string>
+    <string name="voiceprint_free">Recording %1$d of %2$d. Tap Record and talk for 4 seconds, for example:\n\n%3$s</string>
+    <string name="voiceprint_listen_record">Listen, then say it</string>
+    <string name="voiceprint_listening">The phone is speaking…</string>
+    <string name="voiceprint_saved_for">Saved the voiceprint of %1$s</string>
+    <string name="confirm_delete_voiceprint_of">Delete the voiceprint of %1$s? Voice calls will then ignore this person.</string>
+    <string-array name="voiceprint_repeat">
+        <item>The cat likes fish</item>
+        <item>I am very happy today</item>
+        <item>One two three four five</item>
+        <item>Let\'s go to the park</item>
+        <item>There are many stars</item>
+    </string-array>
+    <string-array name="voiceprint_free">
+        <item>Count from one to ten</item>
+        <item>Say your name and how old you are</item>
+        <item>Sing a line of a song you like</item>
+        <item>Tell what you played today</item>
+        <item>Tell about your favorite animal</item>
+    </string-array>
     <string-array name="voiceprint_sentences">
         <item>今天天气不错，我想出去走一走</item>
         <item>打开设置，帮我看看手机还有多少电</item>

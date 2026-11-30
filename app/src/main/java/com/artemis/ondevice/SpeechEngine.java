@@ -177,13 +177,17 @@ final class SpeechEngine {
     // ------------------------------------------------------------------ voiceprint
 
     /**
-     * How much the speech sounds like the voiceprint (cosine, about -1..1); NaN when it cannot
-     * tell: no model, no voiceprint, or too little speech.
+     * How much the speech sounds like the closest of the voiceprints (cosine, about -1..1); NaN
+     * when it cannot tell: no model, no voiceprint, or too little speech.
      */
-    float voiceScore(float[] voiceprint, float[] samples) {
-        if (speaker == null || voiceprint == null || samples.length < Voiceprint.MIN_SECONDS * SAMPLE_RATE) return Float.NaN;
+    float voiceScore(java.util.List<float[]> voiceprints, float[] samples) {
+        if (speaker == null || voiceprints == null || voiceprints.isEmpty()
+                || samples.length < Voiceprint.MIN_SECONDS * SAMPLE_RATE) return Float.NaN;
         float[] e = Voiceprint.embed(speaker, samples);
-        return e == null ? Float.NaN : Voiceprint.cosine(voiceprint, e);
+        if (e == null) return Float.NaN;
+        float best = -1f;
+        for (float[] v : voiceprints) best = Math.max(best, Voiceprint.cosine(v, e));
+        return best;
     }
 
     // ------------------------------------------------------------------ recognition

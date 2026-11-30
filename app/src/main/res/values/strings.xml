@@ -321,21 +321,17 @@
     <string name="wake_word_no_models">语音模型没有打包，没法设置唤醒词</string>
     <string name="wake_word_bad_char">「%1$s」没法用在唤醒词里，换一个字吧</string>
     <string name="wake_word_saved">唤醒词改成了「%1$s」</string>
-    <string name="voiceprint_label">声纹：只听你的声音</string>
-    <string name="voiceprint_hint">录入后，语音通话会忽略旁边其他人说的话。读三句话，每句 4 秒；声纹只保存在手机上，不会上传。很短的话（比如「好」「停」）不做判断。</string>
+    <string name="voiceprint_label">声纹：只听家里人的声音</string>
+    <string name="voiceprint_hint">每个人录一次。录入后，语音通话会忽略没录过声纹的人说的话。认字的读三句话；小孩可以选「跟着手机说」或「随便说几句」，各录五段。声纹只保存在手机上，不会上传。很短的话（比如「好」「停」）不做判断。注意：录了声纹的人都能用语音确认敏感操作。</string>
     <string name="voiceprint_none">还没有录入</string>
-    <string name="voiceprint_on">已录入，通话中只听你的声音</string>
     <string name="voiceprint_enroll">录入声纹</string>
-    <string name="voiceprint_reenroll">重新录入</string>
     <string name="voiceprint_title">录入声纹</string>
     <string name="voiceprint_read">第 %1$d / %2$d 句。点「开始录音」后，用平常说话的音量读：\n\n「%3$s」</string>
     <string name="voiceprint_record">开始录音</string>
     <string name="voiceprint_recording">正在录音（%1$d 秒）…</string>
     <string name="voiceprint_too_quiet">没听清，靠近一点再读一遍。</string>
     <string name="voiceprint_failed">录音失败：%1$s</string>
-    <string name="voiceprint_saved">声纹已保存</string>
     <string name="voiceprint_no_model">声纹模型没有打包（scripts/fetch-voice.sh）</string>
-    <string name="confirm_delete_voiceprint">删除声纹？删除后语音通话会听所有人的声音。</string>
     <string name="sentence_model_label">整句识别模型（让通话识别更准）</string>
     <string name="sentence_model_missing">还没有下载（约 78 MB）。没有它时用小模型识别，准确率低一些</string>
     <string name="sentence_model_downloading">正在下载 %d%%</string>
@@ -352,6 +348,36 @@
     <string name="sentence_model_paused">已暂停（%d%%）：离开了 Wi-Fi，为了不用流量先停下。连上 Wi-Fi 后下次通话会自动接着下，也可以点继续下载</string>
     <string name="sentence_model_resume">继续下载</string>
     <string name="confirm_delete_sentence_model">删除整句识别模型？通话会改用小模型识别，以后可以再下载。</string>
+    <string name="voiceprint_on_n">已录入 %d 人，通话中只听他们的声音</string>
+    <string name="voiceprint_add">再添加一个人</string>
+    <string name="voiceprint_default_name">我</string>
+    <string name="voiceprint_person_n">家人 %d</string>
+    <string name="voiceprint_name_hint">名字（比如 爸爸、妈妈、小明）</string>
+    <string name="voiceprint_mode_read">读句子（认识字）</string>
+    <string name="voiceprint_mode_repeat">跟着手机说（不认识字的小孩）</string>
+    <string name="voiceprint_mode_free">随便说几句（数数、唱儿歌）</string>
+    <string name="voiceprint_next">下一步</string>
+    <string name="voiceprint_title_for">录入声纹：%1$s</string>
+    <string name="voiceprint_repeat">第 %1$d / %2$d 段。点下面的按钮，手机会先说一句，听完跟着说：\n\n「%3$s」</string>
+    <string name="voiceprint_free">第 %1$d / %2$d 段。点「开始录音」后，随便说 4 秒，比如：\n\n%3$s</string>
+    <string name="voiceprint_listen_record">听手机说，然后跟着说</string>
+    <string name="voiceprint_listening">手机在说…</string>
+    <string name="voiceprint_saved_for">已保存 %1$s 的声纹</string>
+    <string name="confirm_delete_voiceprint_of">删除 %1$s 的声纹？删除后，语音通话会忽略这个人的声音。</string>
+    <string-array name="voiceprint_repeat">
+        <item>小猫喜欢吃鱼</item>
+        <item>我今天很开心</item>
+        <item>一二三四五六七</item>
+        <item>我们去公园玩吧</item>
+        <item>天上有很多星星</item>
+    </string-array>
+    <string-array name="voiceprint_free">
+        <item>从一数到十</item>
+        <item>说说你叫什么名字、几岁了</item>
+        <item>唱一句你喜欢的儿歌</item>
+        <item>说说今天玩了什么</item>
+        <item>说说你最喜欢的动物</item>
+    </string-array>
     <string-array name="voiceprint_sentences">
         <item>今天天气不错，我想出去走一走</item>
         <item>打开设置，帮我看看手机还有多少电</item>
