@@ -209,14 +209,6 @@ public class SettingsActivity extends AppCompatActivity {
                 VoiceprintDialog.show(this, this::renderVoiceprint);
             }
         });
-        findViewById(R.id.voiceprint_delete).setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setMessage(R.string.confirm_delete_voiceprint)
-                .setPositiveButton(R.string.delete, (d, w) -> {
-                    Voiceprint.delete(this);
-                    renderVoiceprint();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show());
         renderVoiceprint();
         setupSentenceModel();
     }

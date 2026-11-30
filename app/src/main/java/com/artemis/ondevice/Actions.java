@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * The phone actions behind the agent's tools (tap, long_press, type_text, swipe, back, home,
@@ -107,7 +108,17 @@ final class Actions {
                     String before = s.currentPackage();
                     String pkg = launch(s, app);
                     if (pkg == null) {
-                        return "open_app('" + app + "') FAILED: no launchable app matches; use the label shown on the home screen";
+                        // Name the nearest installed apps, so the model retries open_app instead of hunting
+                        // through home-screen pages.
+                        List<String[]> near = closest(s.getPackageManager(), app, 3);
+                        StringBuilder names = new StringBuilder();
+                        for (String[] n : near) {
+                            if (MoneyGuard.isBlockedApp(s, n[1])) continue;
+                            names.append(names.length() == 0 ? "" : ", ").append('\'').append(n[0]).append('\'');
+                        }
+                        return "open_app('" + app + "') FAILED: no installed app has this name"
+                                + (names.length() > 0 ? "; closest installed: " + names + " (call open_app with one of these if it is the app meant)"
+                                : "; the app is probably not installed: say so with finish(status=\"failed\") rather than searching the home screen");
                     }
                     long ms = settleOnApp(s, obs, pkg);
                     String front = s.currentPackage();
@@ -257,11 +268,97 @@ final class Actions {
                 }
             }
         }
+        if (best != null) return best;
+        // A near name ("番茄阅读" for 番茄小说): taken only when one app clearly shares the most of it.
+        List<String[]> close = closest(pm, app, 2);
+        if (close.size() == 1 || (close.size() == 2 && Integer.parseInt(close.get(0)[2]) > Integer.parseInt(close.get(1)[2]))) {
+            AppLog.i(AppLog.AGENT, "open_app: no exact match, taking the closest name");
+            return close.get(0)[1];
+        }
+        return null;
+    }
+
+    /**
+     * Launchable apps whose label shares the longest run of characters with the name (at least two,
+     * and at least half of the shorter of the two), best first: {label, package, shared length}.
+     */
+    static List<String[]> closest(PackageManager pm, String app, int max) {
+        String want = norm(app);
+        List<String[]> out = new ArrayList<>();
+        if (want.length() < 2) return out;
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+            String shown = String.valueOf(ri.loadLabel(pm));
+            String label = norm(shown);
+            String pkg = ri.activityInfo.packageName;
+            int shared = commonRun(want, label);
+            if (shared < 2 || shared * 2 < Math.min(want.length(), label.length()) || !seen.add(pkg)) continue;
+            out.add(new String[]{shown, pkg, String.valueOf(shared)});
+        }
+        out.sort((a, b) -> Integer.parseInt(b[2]) - Integer.parseInt(a[2]));
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+
+    /** Length of the longest run of characters the two strings share. */
+    private static int commonRun(String a, String b) {
+        int best = 0;
+        int[] prev = new int[b.length() + 1];
+        for (int i = 1; i <= a.length(); i++) {
+            int[] cur = new int[b.length() + 1];
+            for (int j = 1; j <= b.length(); j++) {
+                if (a.charAt(i - 1) == b.charAt(j - 1)) best = Math.max(best, cur[j] = prev[j - 1] + 1);
+            }
+            prev = cur;
+        }
         return best;
     }
 
+    /** Words that make an objective more than opening an app: looking, searching, a second step. */
+    private static final Pattern MORE_THAN_OPEN = Pattern.compile(
+            "看|查|搜|找|听|播|发|写|问|调|改|关|开|模式|然后|再|并|和|跟|，|,|。.|\\band\\b|\\bthen\\b|\\bcheck|\\bsearch");
+    private static final Pattern OPEN_ONLY = Pattern.compile(
+            "^(?:请|麻烦)?(?:帮我|帮忙|给我)?(?:打开|启动|进入|运行|open|launch|start)(?:一下)?\\s*(.{1,20}?)\\s*(?:这个)?(?:应用|软件|app)?(?:吧|一下)?[。.!！]?$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** The app name when the whole objective is opening one app ("打开番茄阅读"), else null. */
+    static String openOnlyTarget(String task) {
+        if (task == null) return null;
+        java.util.regex.Matcher m = OPEN_ONLY.matcher(task.trim());
+        if (!m.matches()) return null;
+        String name = m.group(1).trim();
+        return name.isEmpty() ? null : name;
+    }
+
+    /**
+     * {label, package} of the installed app a name means: a package name, a label match, or the one
+     * clearly closest label. Null when none or unclear.
+     */
+    static String[] resolveApp(android.content.Context ctx, String name) {
+        PackageManager pm = ctx.getPackageManager();
+        String pkg = pm.getLaunchIntentForPackage(name.trim()) != null ? name.trim() : exactLabel(pm, name);
+        // Not an app's exact name: "打开设置看看电量" or "打开蓝牙" is more than opening an app.
+        if (pkg == null && !MORE_THAN_OPEN.matcher(name).find()) pkg = findApp(pm, name);
+        if (pkg == null) return null;
+        try {
+            return new String[]{String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))), pkg};
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** Package of the launchable app whose label is exactly the name (case and spaces ignored), or null. */
+    private static String exactLabel(PackageManager pm, String name) {
+        String want = norm(name);
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+            if (norm(String.valueOf(ri.loadLabel(pm))).equals(want)) return ri.activityInfo.packageName;
+        }
+        return null;
+    }
+
     /** Package of the home screen (launcher), or "". */
-    private static String homePackage(AgentAccessibilityService s) {
+    static String homePackage(android.content.Context s) {
         ResolveInfo ri = s.getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
         return ri == null || ri.activityInfo == null ? "" : ri.activityInfo.packageName;
@@ -285,6 +382,15 @@ final class Actions {
             String entry = label + " = " + pkg;
             if (!out.contains(entry)) out.add(entry);
             if (out.size() == 5) break;
+        }
+        if (!out.isEmpty()) return out;
+        // No label in the words as said ("打开番茄阅读" for 番茄小说): offer the nearest names, so the
+        // first turn can open_app instead of searching the home screen. Request words are left out,
+        // or "应用" alone would match 应用市场.
+        String core = t.replaceAll("请|帮我|帮忙|给我|打开|启动|进入|运行|使用|用一下|看看|看一下|一下|这个|那个|应用|软件|app", "");
+        for (String[] c : closest(pm, core, 3)) {
+            if (c[1].equals(self)) continue;
+            out.add(c[0] + " = " + c[1] + " (closest installed name to what the objective says)");
         }
         return out;
     }

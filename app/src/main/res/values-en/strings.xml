@@ -291,6 +291,7 @@
     <string name="a11y_guide_title">Turn on the accessibility service</string>
     <string name="a11y_guide_steps">The system\'s Accessibility page opens next:\n\n1. Scroll to the bottom and tap \"Installed services\" (on some phones \"Downloaded apps\" or \"Downloaded services\")\n2. Tap \"Artemis On-Device\"\n3. Turn the switch on and tap OK\n\nThen press Back to return to Artemis.</string>
     <string name="a11y_guide_go">Open settings</string>
+    <string name="fast_open_done">Opened %1$s.</string>
     <string name="setup_task_model">No model is chosen to run tasks</string>
     <string name="setup_voice_model">Voice wake-up is on, but no voice call model is chosen</string>
     <string name="setup_sentence_model">The sentence recognizer for calls (78 MB) isn\'t downloaded</string>

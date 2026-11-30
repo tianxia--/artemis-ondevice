@@ -19,8 +19,12 @@ All notable changes to this project are listed here. The format follows
   - When it is turned off while Artemis runs, a notification says so; tapping it opens the same guide.
   - "Turn on" (Home and Settings) first says where the switch is (Accessibility > Installed services > Artemis On-Device), then opens the Accessibility page. Phones that support it highlight Artemis there.
   - Development builds only: with `WRITE_SECURE_SETTINGS` granted over adb, the app turns the service back on by itself when it starts. Users are never asked for this.
+- "打开番茄阅读"-style tasks (only opening one app) open the app directly without a model call: about 3 s and no tokens instead of several model turns.
+- The screen stays on while a task runs; the agent's gestures do not count as activity, so the screen timeout used to turn it off mid-task.
 
 ### Fixed
+- Opening an app by a near name ("番茄阅读" for 番茄小说) failed and the agent swiped through home-screen pages looking for it. The closest installed name is now used when one app clearly matches, the failure names the closest installed apps otherwise, and the agent is told the nearest names before its first step.
+- Tapping an app icon on the home screen no longer asks for confirmation (the model had flagged it as committing something).
 - Voice calls let through someone talking next to you: their speech ran into your sentence without a pause, and the voiceprint judged the whole sentence by its first seconds, where your voice dominated. The voiceprint now checks every 1.5 s, and only your parts are recognized again; a sentence with none of yours is ignored (without the sentence recognizer, at least half of it must be yours). Someone else's voice no longer cuts off the reply either: cutting in waits until 1.5 s of your voice is confirmed.
 - "Fetch models" froze the model service page (app not responding) when the service lists hundreds of models: every model redrew the whole list. The list is now drawn once after all models are added.
 

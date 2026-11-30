@@ -147,10 +147,16 @@ final class FlashLoop {
                 + " (earlier notes " + (s1 - s0) + " ms, app names " + (s2 - s1) + " ms, lessons "
                 + (System.currentTimeMillis() - s2) + " ms)");
         try {
+            // "打开番茄阅读": opening one app needs no model call.
+            String opened = skill == null ? fastOpen() : null;
+            if (opened != null) {
+                status = RunRecord.COMPLETED;
+                answer = opened;
+            }
             if (skill != null) nudge = replay();
             // Replayed steps cost no model call and do not count against the step cap.
             int replayed = run.steps.size();
-            for (int turn = 1; run.maxSteps <= 0 || turn <= run.maxSteps; turn++) {
+            for (int turn = 1; opened == null && (run.maxSteps <= 0 || turn <= run.maxSteps); turn++) {
                 int step = replayed + turn;
                 if (stop.stopped()) break;
                 AgentAccessibilityService a11y = AgentAccessibilityService.get();
@@ -363,7 +369,7 @@ final class FlashLoop {
                     + "record it as not done and tell the user to do this step themselves.";
         }
         if (allowAllCommits || !AppSettings.confirmSensitive(ctx)) return null;
-        String what = Sensitive.check(obs, call);
+        String what = Sensitive.check(obs, call, homePackage());
         if (what == null) return null;
         RunState.Phase before = RunState.phase();
         RunState.phase(RunState.Phase.WAITING_USER);
@@ -931,5 +937,54 @@ final class FlashLoop {
         if (s == null) return "";
         s = s.replace('\n', ' ');
         return s.length() > max ? s.substring(0, max) + "…" : s;
+    }
+
+    /** The launcher's package, looked up once per run ("" when unknown). */
+    private String homePackage() {
+        if (home == null) home = Actions.homePackage(ctx);
+        return home;
+    }
+    private String home;
+
+    /**
+     * When the whole objective is opening one app ("打开番茄阅读", "open Settings") and the name
+     * resolves to an installed app, opens it with open_app and finishes: no model call, a few
+     * seconds instead of several model turns. Returns the answer, or null to run the model as usual
+     * (the launch, if tried, stays recorded as step 1).
+     */
+    private String fastOpen() throws InterruptedException {
+        String name = Actions.openOnlyTarget(run.task);
+        if (name == null) return null;
+        AgentAccessibilityService a11y = AgentAccessibilityService.get();
+        if (a11y == null) return null;
+        String[] app = Actions.resolveApp(ctx, name);
+        if (app == null || MoneyGuard.isBlockedApp(ctx, app[1])) return null;
+        long t0 = System.currentTimeMillis();
+        RunState.phase(RunState.Phase.OBSERVING);
+        Observation obs = Observation.capture(a11y);
+        long tObs = System.currentTimeMillis();
+        RunState.phase(RunState.Phase.ACTING);
+        String outcome;
+        try {
+            outcome = Actions.execute(a11y, obs, new ChatClient.ToolCall("open_app", new JSONObject().put("app", app[1])));
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+        RunRecord.Step rec = new RunRecord.Step();
+        rec.index = run.steps.size() + 1;
+        rec.offsetMs = t0 - run.startedAt;
+        rec.app = obs.packageName;
+        rec.obsMs = tObs - t0;
+        rec.actMs = System.currentTimeMillis() - tObs;
+        rec.reasoning = "Open-only objective: opened directly, without a model call.";
+        rec.actions.add(outcome);
+        boolean ok = outcome.contains(") ok") && app[1].equals(a11y.currentPackage());
+        rec.failedAction = !ok;
+        run.steps.add(rec);
+        RunState.stepAdded();
+        saveProgress();
+        AppLog.i(AppLog.AGENT, String.format(Locale.US, "#%d open-only objective: open_app %s, %d ms, no model call",
+                rec.index, ok ? "ok" : "not in front", rec.actMs));
+        return ok ? ctx.getString(R.string.fast_open_done, app[0]) : null;
     }
 }

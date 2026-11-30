@@ -25,11 +25,17 @@ final class Sensitive {
     private Sensitive() {}
 
     /** What the action would do, for the confirmation prompt; null when it needs no confirmation. */
-    static String check(Observation obs, ChatClient.ToolCall call) {
+    static String check(Observation obs, ChatClient.ToolCall call, String homePackage) {
         if (!"tap".equals(call.name) && !"long_press".equals(call.name)) return null;
         JSONObject a = call.args;
         String label = targetLabel(obs, a);
         String text = buttonText(label);
+        // A tap on the home screen opens an app or folder: nothing is sent or changed, whatever the
+        // model flagged (seen: it marked tapping the 番茄小说 icon as committing). Uninstall and the
+        // like still ask, by their words.
+        if ("tap".equals(call.name) && !homePackage.isEmpty() && homePackage.equals(obs.packageName)) {
+            return COMMIT_WORDS.matcher(text).find() && text.length() <= MAX_BUTTON_TEXT ? describe(text, obs) : null;
+        }
         if (a.optBoolean("commits")) {
             String s = a.optString("summary").trim();
             return s.isEmpty() ? describe(text, obs) : s;
