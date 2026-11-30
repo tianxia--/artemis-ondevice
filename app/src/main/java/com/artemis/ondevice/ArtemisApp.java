@@ -18,5 +18,8 @@ public class ArtemisApp extends Application {
             AppLog.flush();
             if (system != null) system.uncaughtException(thread, error);
         });
+        // Development builds with WRITE_SECURE_SETTINGS granted over adb get the service back by
+        // themselves after a force-stop; without the grant this does nothing.
+        A11yKeeper.ensure(this);
     }
 }

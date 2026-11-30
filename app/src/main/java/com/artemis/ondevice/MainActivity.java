@@ -88,7 +88,7 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
             loadHistory();
         });
         findViewById(R.id.setup_a11y_button).setOnClickListener(
-                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                v -> A11yKeeper.openSettings(this));
         // No service yet: add one. A service but no task model chosen ("Later"): pick it in Settings.
         findViewById(R.id.setup_model_button).setOnClickListener(v -> startActivity(ProviderStore.list(this).isEmpty()
                 ? new Intent(this, ProviderEditActivity.class) : SettingsPages.open(this, "model")));
@@ -123,6 +123,12 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
     }
 
     private void handleFocus(Intent intent) {
+        // From the "accessibility was turned off" notification: show where the switch is.
+        if (intent.getBooleanExtra(A11yKeeper.EXTRA_GUIDE, false)) {
+            intent.removeExtra(A11yKeeper.EXTRA_GUIDE);
+            if (AgentAccessibilityService.get() == null) A11yKeeper.openSettings(this);
+            return;
+        }
         if (!intent.getBooleanExtra(EXTRA_FOCUS_TASK, false)) return;
         taskInput.requestFocus();
         taskInput.postDelayed(() -> getSystemService(InputMethodManager.class)
@@ -211,7 +217,7 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
             return;
         }
         if (AgentAccessibilityService.get() == null) {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            A11yKeeper.openSettings(this);
             return;
         }
         if (ProviderStore.getActive(this) == null) {

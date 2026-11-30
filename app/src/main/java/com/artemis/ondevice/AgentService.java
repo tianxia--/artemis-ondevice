@@ -126,6 +126,14 @@ public class AgentService extends Service implements RunState.Listener {
                 PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
                 PowerManager.WakeLock lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "artemis:agent");
                 lock.acquire(2 * 60 * 60 * 1000L);
+                // Keep the screen on while the agent works: its gestures do not count as user activity,
+                // so the screen timeout would turn it off mid-task (and screenshots of a dark screen help
+                // nobody). Deprecated, but the only way without a window of our own in front; the screen
+                // stays on a few seconds after the run (ON_AFTER_RELEASE).
+                @SuppressWarnings("deprecation")
+                PowerManager.WakeLock screen = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                        | PowerManager.ON_AFTER_RELEASE, "artemis:agent-screen");
+                screen.acquire(2 * 60 * 60 * 1000L);
                 try {
                     save(run);
                     if (provider == null) {
@@ -169,6 +177,7 @@ public class AgentService extends Service implements RunState.Listener {
                     save(run);
                     RunStore.prune(ctx);
                     lock.release();
+                    if (screen.isHeld()) screen.release();
                     RunState.end(run);
                     AppLog.i(AppLog.AGENT, "run " + run.id + " end: " + run.status + ", " + run.steps.size() + " steps, "
                             + run.durationMs() + " ms, tokens " + run.promptTokens() + "/" + run.completionTokens());

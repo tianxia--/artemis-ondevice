@@ -72,7 +72,7 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.add_provider).setOnClickListener(
                 v -> startActivity(new Intent(this, ProviderEditActivity.class)));
         findViewById(R.id.a11y_row).setOnClickListener(
-                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                v -> A11yKeeper.openSettings(this));
         findViewById(R.id.export_logs).setOnClickListener(v -> new Thread(() -> {
             try {
                 java.io.File zip = LogExport.build(this);

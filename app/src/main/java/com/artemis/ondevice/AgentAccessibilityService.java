@@ -95,6 +95,7 @@ public class AgentAccessibilityService extends AccessibilityService {
         instance = this;
         getApplication().registerActivityLifecycleCallbacks(screens);
         AppLog.i(AppLog.AGENT, "accessibility service connected");
+        A11yKeeper.clearOffNotice(this);
         // The system restarts this service after the app is killed; bring voice wake-up back with it.
         // If Android does not let it use the microphone from here, VoiceService's self-check says so.
         try {
@@ -155,6 +156,13 @@ public class AgentAccessibilityService extends AccessibilityService {
             bubble = null;
         }
         if (instance == this) instance = null;
+        // Turned off (not just rebound): offer the one-switch way back right away. A force-stop
+        // kills the process before this runs; Home then shows the same button on the next start.
+        try {
+            if (!A11yKeeper.enabled(this)) A11yKeeper.notifyOff(this);
+        } catch (RuntimeException e) {
+            AppLog.w(AppLog.AGENT, "accessibility-off notice not posted: " + e.getMessage());
+        }
         super.onDestroy();
     }
 }

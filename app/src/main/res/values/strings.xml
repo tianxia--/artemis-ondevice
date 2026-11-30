@@ -289,6 +289,12 @@
     <string name="task_model_set">执行任务用 %1$s</string>
     <string name="voice_model_set">语音通话用 %1$s</string>
     <string name="choose_later">以后再选</string>
+    <string name="channel_a11y">无障碍服务</string>
+    <string name="a11y_off_title">无障碍服务被关闭了</string>
+    <string name="a11y_off_text">Artemis 现在不能看屏幕和操作手机。点这里，打开开关即可恢复。</string>
+    <string name="a11y_guide_title">开启无障碍服务</string>
+    <string name="a11y_guide_steps">接下来会打开系统的「无障碍」页面：\n\n1. 滑到最下面，点「已安装的服务」（有的手机叫「已下载的应用」或「已下载的服务」）\n2. 点「Artemis On-Device」\n3. 打开开关，在弹窗里点「确定」\n\n完成后按返回键回到 Artemis。</string>
+    <string name="a11y_guide_go">去开启</string>
     <string name="setup_task_model">还没选执行任务的模型</string>
     <string name="setup_voice_model">语音唤醒已打开，但还没选语音通话模型</string>
     <string name="setup_sentence_model">通话用的句子识别模型（78 MB）还没下载</string>

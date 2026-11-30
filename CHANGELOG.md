@@ -15,6 +15,10 @@ All notable changes to this project are listed here. The format follows
   - Only realtime models that can hold a voice call are guessed as voice models; `*-asr-*`, `*-tts-*`, `*-livetranslate-*` and `*-s2s-*` realtime models are not.
   - A task model can be marked text only (tap its chip). Text-only models get the element list without screenshots. Models saved before keep sending screenshots.
   - Home lists what is still missing: the accessibility service, a task model (or choosing one, when a service exists), and, with voice wake-up on, the voice call model and the sentence recognizer download.
+- Getting the accessibility service back is quicker. Android turns it off when the app is force-stopped (a phone manager's cleanup, swiping the app away on some phones), and apps cannot turn it back on themselves:
+  - When it is turned off while Artemis runs, a notification says so; tapping it opens the same guide.
+  - "Turn on" (Home and Settings) first says where the switch is (Accessibility > Installed services > Artemis On-Device), then opens the Accessibility page. Phones that support it highlight Artemis there.
+  - Development builds only: with `WRITE_SECURE_SETTINGS` granted over adb, the app turns the service back on by itself when it starts. Users are never asked for this.
 
 ### Fixed
 - Voice calls let through someone talking next to you: their speech ran into your sentence without a pause, and the voiceprint judged the whole sentence by its first seconds, where your voice dominated. The voiceprint now checks every 1.5 s, and only your parts are recognized again; a sentence with none of yours is ignored (without the sentence recognizer, at least half of it must be yours). Someone else's voice no longer cuts off the reply either: cutting in waits until 1.5 s of your voice is confirmed.

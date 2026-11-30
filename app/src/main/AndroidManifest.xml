@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Network type for PhoneStatus ("wifi" / "mobile data"); granted at install, no prompt. -->
@@ -16,6 +17,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets Settings ask to stop battery optimization, so voice wake-up keeps running. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Development only: granted over adb (never requested from users), it lets the app turn its own
+         accessibility service back on after a force-stop (A11yKeeper). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- open_app resolves launcher apps by package or label. -->
     <queries>
