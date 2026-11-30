@@ -332,6 +332,7 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
+    /** Everyone enrolled, each with a delete button; "Add" records one more person. */
     private void renderVoiceprint() {
         boolean on = Voiceprint.enrolled(this);
         ((TextView) findViewById(R.id.voiceprint_state)).setText(on ? R.string.voiceprint_on : R.string.voiceprint_none);

@@ -313,6 +313,29 @@ final class SpeechEngine {
         }
     }
 
+    /**
+     * The text as 16-bit mono PCM at {@code rate} Hz (linear resampling), for a voice call to play
+     * on its own speaker. Null when synthesis is not loaded.
+     */
+    synchronized byte[] synthesizePcm16(String text, int rate) {
+        if (tts == null) return null;
+        float[] src = cache.get(text);
+        if (src == null) src = tts.generate(text, 0, 1.0f).getSamples();
+        int from = tts.sampleRate();
+        int n = (int) ((long) src.length * rate / from);
+        byte[] out = new byte[n * 2];
+        for (int i = 0; i < n; i++) {
+            double pos = (double) i * from / rate;
+            int j = (int) pos;
+            float a = src[Math.min(j, src.length - 1)], b = src[Math.min(j + 1, src.length - 1)];
+            float v = a + (b - a) * (float) (pos - j);
+            int s = Math.max(-32768, Math.min(32767, Math.round(v * 32767f)));
+            out[2 * i] = (byte) s;
+            out[2 * i + 1] = (byte) (s >> 8);
+        }
+        return out;
+    }
+
     void release() {
         try {
             rest.await(); // the loader may still be using the models

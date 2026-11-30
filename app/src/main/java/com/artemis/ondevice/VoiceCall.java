@@ -171,6 +171,24 @@ final class VoiceCall implements RealtimeSocket.Listener {
     private volatile boolean cancelOnStart;
     /** Audio of a cancelled answer that still arrived (reader thread only), for the log. */
     private float droppedSeconds;
+    /** Tool arguments as they stream in, by call id (reader thread only). */
+    private final java.util.Map<String, StringBuilder> argDeltas = new java.util.HashMap<>();
+    /** Tool calls whose arguments arrived cut off, by call id: {name, arguments}; retried from the item (reader thread only). */
+    private final java.util.Map<String, String[]> brokenCalls = new java.util.LinkedHashMap<>();
+    /**
+     * A task held back because the user went on talking before it started; if the model's answer
+     * to that does not call a tool, the task runs as it was rather than being lost (seen: nearby
+     * speech counted as an addition, and the model only chatted).
+     */
+    private volatile String foldTask;
+    private volatile long foldSince;
+    /** The answer in progress called a tool; when it was created (reader thread). */
+    private boolean responseHadTool;
+    private long responseCreatedAt;
+    /** The answer in progress already got its words said locally (it had text, no audio, and a tool call). */
+    private boolean saidLocally;
+    /** Local speech for answers that came without audio; one at a time, off the reader thread. */
+    private final ExecutorService localVoice = Executors.newSingleThreadExecutor();
     private final java.util.concurrent.CountDownLatch sessionReady = new java.util.concurrent.CountDownLatch(1);
     /** No session confirmation by then: reconnect (seen: a stalled setup confirmed after 80 s, on 4G). */
     private static final long SESSION_WAIT_MS = 6_000;
@@ -259,6 +277,7 @@ final class VoiceCall implements RealtimeSocket.Listener {
             socket.close();
             if (sender != null) sender.interrupt();
             tools.shutdownNow();
+            localVoice.shutdownNow();
             if (captions != null) captions.close();
             closeAudio();
             if (panel != null) panel.close();
@@ -691,6 +710,8 @@ final class VoiceCall implements RealtimeSocket.Listener {
         if (held != null && picked == null) {
             // The user went on talking before the task started: let the model fold it in.
             pendingTask = null;
+            foldTask = held;
+            foldSince = System.currentTimeMillis();
             AppLog.i(AppLog.CALL, "the user added to a task before it started");
             message(said + "\n" + NOTICE + "你刚才准备执行的任务「" + FlashLoop.clip(held, 80) + "」还没有开始，用户又说了上面这句。"
                     + "如果是补充或更正，把它合并进去，重新调用一次 run_phone_task（只调用一次，任务写完整）；"
@@ -926,6 +947,9 @@ final class VoiceCall implements RealtimeSocket.Listener {
                 }
                 dropAudio = false;
                 firstAudio = true;
+                saidLocally = false;
+                responseHadTool = false;
+                responseCreatedAt = System.currentTimeMillis();
                 AppLog.i(AppLog.CALL, "response created " + since(youStoppedAt) + " after you stopped");
                 synchronized (reply) {
                     reply.setLength(0);
@@ -955,12 +979,67 @@ final class VoiceCall implements RealtimeSocket.Listener {
                 playback.add(pcm);
                 if (taskBefore == null) show(VoiceCallPanel.State.SPEAKING);
                 break;
-            case "response.function_call_arguments.done":
-                final String name = e.optString("name"), callId = e.optString("call_id"), args = e.optString("arguments");
-                tools.execute(() -> callTool(name, callId, args));
+            case "response.function_call_arguments.delta": {
+                String key = e.optString("call_id", e.optString("item_id"));
+                StringBuilder sb = argDeltas.get(key);
+                if (sb == null) argDeltas.put(key, sb = new StringBuilder());
+                sb.append(e.optString("delta"));
                 break;
+            }
+            case "response.function_call_arguments.done": {
+                final String name = e.optString("name"), callId = e.optString("call_id");
+                StringBuilder streamed = argDeltas.remove(callId.isEmpty() ? e.optString("item_id") : callId);
+                String args = bestArguments(e.optString("arguments"), streamed == null ? null : streamed.toString());
+                responseHadTool = true;
+                sayIfSilent();
+                if (args != null) {
+                    tools.execute(() -> callTool(name, callId, args));
+                } else {
+                    // Seen: the done event carried a cut-off JSON. The finished item may still have it whole.
+                    brokenCalls.put(callId, new String[]{name, e.optString("arguments")});
+                }
+                break;
+            }
+            case "response.output_item.done": {
+                JSONObject item = e.optJSONObject("item");
+                if (item == null || !"function_call".equals(item.optString("type"))) break;
+                String[] broken = brokenCalls.remove(item.optString("call_id"));
+                if (broken == null) break;
+                final String name = broken[0], callId = item.optString("call_id");
+                final String args = bestArguments(item.optString("arguments"), null);
+                if (args != null) {
+                    AppLog.i(AppLog.CALL, "tool " + name + ": arguments taken from the finished item");
+                    tools.execute(() -> callTool(name, callId, args));
+                } else {
+                    brokenCalls.put(callId, broken);
+                }
+                break;
+            }
             case "response.done":
                 responseStarted = false;
+                // Arguments still cut off: say so to the model and let it call again, rather than drop the request.
+                for (java.util.Map.Entry<String, String[]> b : brokenCalls.entrySet()) {
+                    final String callId = b.getKey(), name = b.getValue()[0];
+                    AppLog.w(AppLog.CALL, "tool " + name + ": arguments cut off (" + b.getValue()[1].length()
+                            + " chars), asking the model to call again");
+                    tools.execute(() -> rejectCall(callId, "参数不完整（被截断了）。请重新调用一次 " + name + "，把参数写完整。"));
+                }
+                brokenCalls.clear();
+                argDeltas.clear();
+                final String held = foldTask;
+                if (held != null && !responseHadTool && responseCreatedAt > foldSince) {
+                    foldTask = null;
+                    AppLog.i(AppLog.CALL, "the answer to the addition called no tool: starting the held task as it was");
+                    tools.execute(() -> {
+                        try {
+                            runTask(held, new JSONObject());
+                        } catch (InterruptedException ex) {
+                            Thread.currentThread().interrupt();
+                        } catch (Exception ex) {
+                            AppLog.w(AppLog.CALL, "held task not started: " + ex.getMessage());
+                        }
+                    });
+                }
                 responseEnded();
                 JSONObject done = e.optJSONObject("response");
                 // A cancelled answer the server still finished: how much of it was thrown away.
@@ -1024,6 +1103,64 @@ final class VoiceCall implements RealtimeSocket.Listener {
         return best;
     }
 
+    /** The first of the candidates that is a whole JSON object, or null. */
+    static String bestArguments(String... candidates) {
+        for (String c : candidates) {
+            if (c == null) continue;
+            String s = c.trim();
+            if (s.isEmpty()) return "{}";
+            try {
+                new JSONObject(s);
+                return s;
+            } catch (org.json.JSONException ignored) {
+                // try the next one
+            }
+        }
+        return null;
+    }
+
+    /** Answers a tool call with an error and asks for a new answer, so the model can try again. */
+    private void rejectCall(String callId, String message) {
+        try {
+            send(new JSONObject().put("type", "conversation.item.create").put("item", new JSONObject()
+                    .put("type", "function_call_output").put("call_id", callId)
+                    .put("output", new JSONObject().put("status", "error").put("message", message).toString())));
+            requestResponse();
+        } catch (Exception e) {
+            AppLog.w(AppLog.CALL, "tool error not sent: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Some realtime models (seen with qwen3.8-omni-flash-realtime) send the words of an answer
+     * that also calls a tool, but no audio for them, so "收到" only shows as a caption and the task
+     * starts in silence. Say those words with the phone's own voice instead.
+     */
+    private void sayIfSilent() {
+        if (saidLocally || dropAudio || !firstAudio) return;
+        final String text;
+        synchronized (reply) {
+            text = reply.toString().trim();
+        }
+        if (text.isEmpty() || text.length() > 60) return;
+        saidLocally = true;
+        AppLog.i(AppLog.CALL, "answer with a tool call came without audio: saying its " + text.length() + " chars locally");
+        localVoice.execute(() -> {
+            try {
+                long t0 = System.currentTimeMillis();
+                byte[] pcm = engine.synthesizePcm16(text, OUT_RATE);
+                if (pcm == null || pcm.length == 0 || ended) return;
+                float seconds = pcm.length / (2f * OUT_RATE);
+                playingUntil = Math.max(playingUntil, System.currentTimeMillis()) + (long) (seconds * 1000);
+                playback.add(pcm);
+                AppLog.i(AppLog.CALL, String.format(Locale.ROOT, "said locally: %.1f s, synthesized in %d ms",
+                        seconds, System.currentTimeMillis() - t0));
+            } catch (RuntimeException ex) {
+                AppLog.w(AppLog.CALL, "local speech failed: " + ex.getMessage());
+            }
+        });
+    }
+
     private void callTool(String name, String callId, String arguments) {
         JSONObject out = new JSONObject();
         try {
@@ -1031,9 +1168,11 @@ final class VoiceCall implements RealtimeSocket.Listener {
             AppLog.i(AppLog.CALL, "tool " + name);
             switch (name) {
                 case "run_phone_task":
+                    foldTask = null;
                     runTask(args.optString("task").trim(), out);
                     break;
                 case "update_task":
+                    foldTask = null;
                     updateTask(args.optString("task").trim(), out);
                     break;
                 case "stop_task":
@@ -1064,6 +1203,8 @@ final class VoiceCall implements RealtimeSocket.Listener {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             AppLog.w(AppLog.CALL, "tool " + name + " failed: " + e.getMessage());
+            // Without an answer the model waits for this call forever and the user hears nothing.
+            rejectCall(callId, "调用失败：" + FlashLoop.clip(String.valueOf(e.getMessage()), 120) + "。请告诉用户，或重新调用一次。");
         }
     }
 

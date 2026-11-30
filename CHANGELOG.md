@@ -25,6 +25,10 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 - Opening an app by a near name ("番茄阅读" for 番茄小说) failed and the agent swiped through home-screen pages looking for it. The closest installed name is now used when one app clearly matches, the failure names the closest installed apps otherwise, and the agent is told the nearest names before its first step.
 - Tapping an app icon on the home screen no longer asks for confirmation (the model had flagged it as committing something).
+- Voice calls:
+  - With some realtime models (qwen3.8-omni-flash-realtime) "好的" before a task only showed as a caption: an answer that also calls a tool came without audio. Its words are now spoken with the phone's own voice.
+  - A task request whose arguments arrived cut off was dropped without a word. The arguments are now taken from the streamed parts or the finished item, and otherwise the model is told to call again; a failed tool call is answered too, so the model no longer waits on it.
+  - Speech right after a request (an addition, or someone nearby) could lose the task when the model then only chatted. The held task now runs as it was.
 - Voice calls let through someone talking next to you: their speech ran into your sentence without a pause, and the voiceprint judged the whole sentence by its first seconds, where your voice dominated. The voiceprint now checks every 1.5 s, and only your parts are recognized again; a sentence with none of yours is ignored (without the sentence recognizer, at least half of it must be yours). Someone else's voice no longer cuts off the reply either: cutting in waits until 1.5 s of your voice is confirmed.
 - "Fetch models" froze the model service page (app not responding) when the service lists hundreds of models: every model redrew the whole list. The list is now drawn once after all models are added.
 
