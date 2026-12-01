@@ -317,6 +317,13 @@
     <string name="update_unreadable">下载的安装包读不出来，可能已损坏，请再试一次。</string>
     <string name="update_allow_installs">请允许 Artemis 安装应用，然后回来再点一次「检查更新」。</string>
     <string name="update_view">查看</string>
+    <string name="extracted_header">—— 提取的内容（%1$d 字）——</string>
+    <string name="action_copy_text">复制提取的正文</string>
+    <string name="action_save_text">保存为文件（下载/Artemis）</string>
+    <string name="action_share_text">分享文本文件</string>
+    <string name="copied_text">已复制正文（%1$d 字）</string>
+    <string name="saved_text">已保存到 %1$s</string>
+    <string name="save_text_failed">保存失败：%1$s</string>
     <string name="setup_task_model">还没选执行任务的模型</string>
     <string name="setup_voice_model">语音唤醒已打开，但还没选语音通话模型</string>
     <string name="setup_sentence_model">通话用的句子识别模型（78 MB）还没下载</string>

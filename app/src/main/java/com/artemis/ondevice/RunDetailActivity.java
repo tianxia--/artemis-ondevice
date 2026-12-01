@@ -66,6 +66,16 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
                 getSystemService(ClipboardManager.class).setPrimaryClip(
                         ClipData.newPlainText("answer", run.answer));
                 Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+            } else if (id == R.id.menu_copy_text) {
+                String text = RunStore.extracted(this, run.id);
+                if (text != null) {
+                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("text", text));
+                    Toast.makeText(this, getString(R.string.copied_text, text.length()), Toast.LENGTH_SHORT).show();
+                }
+            } else if (id == R.id.menu_save_text) {
+                saveText();
+            } else if (id == R.id.menu_share_text) {
+                shareText();
             } else if (id == R.id.menu_delete) {
                 new MaterialAlertDialogBuilder(this)
                         .setMessage(R.string.confirm_delete_run)
@@ -127,6 +137,10 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
     private void show(RunRecord r) {
         run = r;
         toolbar.getMenu().findItem(R.id.menu_save_skill).setVisible(SkillStore.canSave(r));
+        boolean text = RunStore.extracted(this, r.id) != null;
+        toolbar.getMenu().findItem(R.id.menu_copy_text).setVisible(text);
+        toolbar.getMenu().findItem(R.id.menu_save_text).setVisible(text);
+        toolbar.getMenu().findItem(R.id.menu_share_text).setVisible(text);
         adapter.setSteps(r.steps);
     }
 
@@ -290,5 +304,64 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
                         .show();
             });
         });
+    }
+
+    // ------------------------------------------------------------------ collected text
+
+    /** "打开番茄小说…前三章" -> a short, file-safe name with the date. */
+    private String textFileName() {
+        String base = run.task.replaceAll("[\\\\/:*?\"<>|\\s，。、；：！？]+", "_").replaceAll("^_+|_+$", "");
+        if (base.length() > 30) base = base.substring(0, 30);
+        String date = new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.ROOT).format(new java.util.Date(run.startedAt));
+        return (base.isEmpty() ? "artemis" : base) + "-" + date + ".txt";
+    }
+
+    /** Download/Artemis/<task>.txt, where the Files app finds it; no permission needed (MediaStore). */
+    private void saveText() {
+        String text = RunStore.extracted(this, run.id);
+        if (text == null) return;
+        String name = textFileName();
+        io.execute(() -> {
+            String result;
+            try {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Artemis");
+                android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new java.io.IOException("no Downloads folder");
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                AppLog.i(AppLog.APP, "collected text saved to Downloads, " + text.length() + " chars");
+                result = getString(R.string.saved_text, "Download/Artemis/" + name);
+            } catch (Exception e) {
+                result = getString(R.string.save_text_failed, String.valueOf(e.getMessage()));
+            }
+            String shown = result;
+            main.post(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
+        });
+    }
+
+    /** Sends the text as a .txt file (WeChat, mail, Files…). */
+    private void shareText() {
+        String text = RunStore.extracted(this, run.id);
+        if (text == null) return;
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "exports");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("cannot create " + dir.getName());
+            java.io.File f = new java.io.File(dir, textFileName());
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+            startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, f.getName())
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), getString(R.string.action_share_text)));
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.save_text_failed, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+        }
     }
 }

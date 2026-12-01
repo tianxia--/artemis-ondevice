@@ -313,6 +313,13 @@
     <string name="update_unreadable">The downloaded package cannot be read and may be damaged; try again.</string>
     <string name="update_allow_installs">Allow Artemis to install apps, then come back and tap Check for updates again.</string>
     <string name="update_view">View</string>
+    <string name="extracted_header">—— Collected text (%1$d characters) ——</string>
+    <string name="action_copy_text">Copy collected text</string>
+    <string name="action_save_text">Save as file (Download/Artemis)</string>
+    <string name="action_share_text">Share text file</string>
+    <string name="copied_text">Copied the text (%1$d characters)</string>
+    <string name="saved_text">Saved to %1$s</string>
+    <string name="save_text_failed">Could not save: %1$s</string>
     <string name="setup_task_model">No model is chosen to run tasks</string>
     <string name="setup_voice_model">Voice wake-up is on, but no voice call model is chosen</string>
     <string name="setup_sentence_model">The sentence recognizer for calls (78 MB) isn\'t downloaded</string>

@@ -54,6 +54,23 @@ final class RunStore {
         }
     }
 
+    /** Text the run collected with extract_text, kept next to its record (extracted.txt). */
+    static void saveExtracted(Context ctx, String id, String text) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(new File(dir(ctx, id), "extracted.txt"))) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** The run's collected text, or null when it collected none. */
+    static String extracted(Context ctx, String id) {
+        File f = new File(new File(root(ctx), id), "extracted.txt");
+        try {
+            return f.isFile() && f.length() > 0 ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** The step's JPEG as stored, or null. */
     static byte[] screenshotBytes(Context ctx, String id, int step) {
         File f = new File(new File(root(ctx), id), "step_" + step + ".jpg");

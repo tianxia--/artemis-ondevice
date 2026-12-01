@@ -80,6 +80,17 @@ final class FlashLoop {
             "tap", "long_press", "swipe", "back", "home", "open_app"));
     static final String MEMORY_TOOL = "update_memory";
     static final String ASK_TOOL = "ask_user";
+    /** Copies the reading text on the screen into the run's collected text, with its own model call. */
+    static final String EXTRACT_TOOL = "extract_text";
+    /** Reads many pages in one step: transcribe, turn the page, repeat, without the agent model in between. */
+    static final String READ_TOOL = "read_pages";
+    private static final int MAX_READ_PAGES = 60;
+    private static final int EXTRACT_MAX_TOKENS = 4096;
+    /** Beyond this the collected text stops growing (a whole book is not what a task wants). */
+    private static final int MAX_EXTRACTED = 200_000;
+    private static final String EXTRACT_SYSTEM = "You transcribe text from phone screenshots. Output only the text "
+            + "itself, exactly as written, in reading order, keeping paragraph breaks. Leave out the status bar, buttons, "
+            + "menus, tabs, ads, page numbers and progress indicators. Do not summarize, translate, comment or add anything.";
     private static final java.util.regex.Pattern USER_DECISION =
             java.util.regex.Pattern.compile("(?i)declin|refus|confirm|拒绝|确认|不允许|commits");
 
@@ -113,6 +124,17 @@ final class FlashLoop {
     private boolean allowAllCommits;
     private final Deque<String> history = new ArrayDeque<>();
     private final Deque<String> recentStates = new ArrayDeque<>();
+    /** Small greyscale copies of the recent screens, alongside recentStates (null without a screenshot). */
+    private final Deque<byte[]> recentThumbs = new ArrayDeque<>();
+    /** Text collected with extract_text, in order; attached to the answer at the end. */
+    private final StringBuilder extracted = new StringBuilder();
+    private int extractParts;
+    private String lastExtract = "";
+    /** First line of the last collected page, to drop a reader's repeated running header. */
+    private String lastHeader = "";
+    private final java.util.Set<String> seenHeadings = new java.util.HashSet<>();
+    private static final java.util.regex.Pattern CHAPTER_HEAD = java.util.regex.Pattern.compile(
+            "^(第[0-9零〇一二三四五六七八九十百千两]+[章节回卷集部]|Chapter\\s+\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     FlashLoop(Context ctx, ChatClient client, RunRecord run, StopSignal stop, Skill skill) {
         this.ctx = ctx;
@@ -218,6 +240,22 @@ final class FlashLoop {
                 boolean blocked = false;
                 for (ChatClient.ToolCall call : r.toolCalls) {
                     if (MEMORY_TOOL.equals(call.name)) continue;
+                    if (READ_TOOL.equals(call.name)) {
+                        if (stop.stopped()) break;
+                        RunState.phase(RunState.Phase.ACTING);
+                        rec.actions.add(readPages(a11y, call.args, rec));
+                        navigated = true; // pages were turned
+                        continue;
+                    }
+                    if (EXTRACT_TOOL.equals(call.name)) {
+                        // In order with the actions: after a page turn this turn, read the new page, not the old one.
+                        if (stop.stopped()) break;
+                        Observation page = navigated ? Observation.capture(a11y) : obs;
+                        RunState.phase(RunState.Phase.THINKING);
+                        rec.actions.add(extract(page, call.args, rec));
+                        RunState.phase(RunState.Phase.ACTING);
+                        continue;
+                    }
                     if (n++ >= MAX_ACTIONS_PER_TURN) break;
                     if (blocked) {
                         rec.actions.add(call.name + " SKIPPED: an earlier action in this turn failed or waited for the user");
@@ -346,6 +384,11 @@ final class FlashLoop {
         if (RunRecord.STOPPED.equals(status) && answer.isEmpty()) answer = ctx.getString(R.string.stopped_by_you);
         if (skill != null && !RunRecord.STOPPED.equals(status)) {
             SkillStore.recordOutcome(ctx, skill.id, replayComplete && RunRecord.COMPLETED.equals(status));
+        }
+        if (extracted.length() > 0) {
+            // The text itself, not the model's retelling of it; also kept in the run folder (extracted.txt).
+            answer = (answer.isEmpty() ? "" : answer + "\n\n")
+                    + ctx.getString(R.string.extracted_header, extracted.length()) + "\n" + extracted;
         }
         run.answer = answer;
         run.endedAt = System.currentTimeMillis();
@@ -593,7 +636,13 @@ final class FlashLoop {
                         + ". If the first part happens in one of them, open it with `open_app` in your first turn. ")
                 + "If `open_app` says the app is not in front yet, a dialog is usually asking to allow it: handle the "
                 + "dialog instead of launching again.\n"
-                + "5. You may call up to " + MAX_ACTIONS_PER_TURN + " action tools per turn (update_memory does not count); "
+                + "4b. To read or collect text (an article, a chat, chapters of a book): once the first page to read is on "
+                + "screen, call `read_pages` with how pages turn here, a page cap and `stop_at` set to the heading that "
+                + "follows the last wanted part (for the first three chapters: \"第4章\"); it reads and turns the pages by "
+                + "itself, so one call can cover several chapters. Use `extract_text` for a single screen. The text is "
+                + "collected and given to the user with your answer automatically: never copy it into memory or into finish. "
+                + "Check the result of read_pages, then continue or finish.\n"
+                + "5. You may call up to " + MAX_ACTIONS_PER_TURN + " action tools per turn (update_memory and extract_text do not count); "
                 + "they run in order, and the rest of the turn stops at the first failed or skipped action.\n"
                 + "6. If `type_text` reports no editable field, it has put your text on the clipboard: long-press the input "
                 + "field and tap Paste (粘贴) instead of typing letter by letter on the keyboard. Never tap Paste at any other "
@@ -818,11 +867,250 @@ final class FlashLoop {
         for (Observation.Element e : obs.elements) s.append(e.label).append('\n');
         s.append("=>").append(TextUtils.join(";", rec.actions));
         String state = s.toString().replaceAll("\\d", "");
+        // A book reader draws its text, so every page has the same element list: the screenshot tells pages apart.
+        byte[] thumb = thumbnail(run.screenshot ? obs.jpeg : null);
         recentStates.addLast(state);
-        while (recentStates.size() > REPEAT_WINDOW) recentStates.removeFirst();
+        recentThumbs.addLast(thumb == null ? new byte[0] : thumb);
+        while (recentStates.size() > REPEAT_WINDOW) {
+            recentStates.removeFirst();
+            recentThumbs.removeFirst();
+        }
         int count = 0;
-        for (String st : recentStates) if (st.equals(state)) count++;
+        java.util.Iterator<byte[]> thumbs = recentThumbs.iterator();
+        for (String st : recentStates) {
+            byte[] t = thumbs.next();
+            if (st.equals(state) && sameScreen(thumb, t)) count++;
+        }
         return count;
+    }
+
+    private static final int THUMB_W = 72, THUMB_H = 160;
+
+    /** The screenshot as THUMB_W x THUMB_H greyscale, status bar left out; null without one. */
+    static byte[] thumbnail(byte[] jpeg) {
+        if (jpeg == null) return null;
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = 2;
+            android.graphics.Bitmap full = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
+            if (full == null) return null;
+            int top = full.getHeight() * 6 / 100; // status bar: the clock changes every minute
+            android.graphics.Bitmap crop = android.graphics.Bitmap.createBitmap(full, 0, top, full.getWidth(), full.getHeight() - top);
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(crop, THUMB_W, THUMB_H, true);
+            int[] px = new int[THUMB_W * THUMB_H];
+            small.getPixels(px, 0, THUMB_W, 0, 0, THUMB_W, THUMB_H);
+            byte[] out = new byte[px.length];
+            for (int i = 0; i < px.length; i++) {
+                int c = px[i];
+                out[i] = (byte) ((((c >> 16) & 0xff) * 30 + ((c >> 8) & 0xff) * 59 + (c & 0xff) * 11) / 100);
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The same screen by its pixels: under 1% of them changed clearly. Without screenshots to
+     * compare, the element list alone decides (as before).
+     */
+    static boolean sameScreen(byte[] a, byte[] b) {
+        if (a == null || b == null || a.length == 0 || b.length != a.length) return true;
+        int changed = 0, limit = a.length / 100;
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs((a[i] & 0xff) - (b[i] & 0xff)) > 24 && ++changed > limit) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The same page transcribed twice: two readings of one screenshot rarely match exactly, so the
+     * openings (first 40 letters, spaces and punctuation left out) decide.
+     */
+    static boolean samePage(String a, String b) {
+        String x = a.replaceAll("[\\s\\p{Punct}，。！？、；：“”‘’（）《》…—]+", ""),
+                y = b.replaceAll("[\\s\\p{Punct}，。！？、；：“”‘’（）《》…—]+", "");
+        if (x.isEmpty() || y.isEmpty()) return false;
+        int n = Math.min(40, Math.min(x.length(), y.length()));
+        return x.substring(0, n).equals(y.substring(0, n));
+    }
+
+    /**
+     * extract_text: transcribes the reading text on the current screen into the run's collected
+     * text; the model only learns how much and where it ended.
+     */
+    private String extract(Observation obs, JSONObject args, RunRecord.Step rec) throws Exception {
+        if (extracted.length() >= MAX_EXTRACTED) {
+            return EXTRACT_TOOL + ": not added, " + MAX_EXTRACTED + " characters are already collected; finish now";
+        }
+        String text = transcribe(obs, args.optString("what").trim(), rec);
+        if (text == null) {
+            return EXTRACT_TOOL + " FAILED: no screenshot to read (text-only model or a secure screen) and no text in the element list";
+        }
+        if (text.isEmpty()) return EXTRACT_TOOL + ": no reading text on this screen";
+        if (!collect(text)) {
+            return EXTRACT_TOOL + ": not added, it is the same text as the last extraction (the page did not change); turn the page first";
+        }
+        return EXTRACT_TOOL + " ok: " + text.length() + " characters from this screen (collected " + extracted.length()
+                + " in " + extractParts + " parts; kept for the answer, do not copy them). This page ends with: \""
+                + ending(text) + "\"";
+    }
+
+    /**
+     * read_pages: reads page after page without a model step in between: transcribe, turn the
+     * page, again, until the stop text appears (kept out), the page stops changing (the end, or the
+     * turn did nothing), the page cap, or a stop. One agent step instead of one per page: about a
+     * tenth of the tokens and time for a chapter.
+     */
+    private String readPages(AgentAccessibilityService a11y, JSONObject args, RunRecord.Step rec) throws Exception {
+        int cap = Math.max(1, Math.min(MAX_READ_PAGES, args.optInt("pages", 20)));
+        String turn = args.optString("turn", "swipe_left");
+        String stopAt = args.optString("stop_at").trim();
+        String what = args.optString("what").trim();
+        int pages = 0, chars = 0, unchanged = 0;
+        String why = "read " + cap + " pages (the cap)";
+        String lastText = "";
+        for (int i = 0; i < cap; i++) {
+            if (stop.stopped()) {
+                why = "stopped by the user";
+                break;
+            }
+            waitWhilePaused();
+            if (extracted.length() >= MAX_EXTRACTED) {
+                why = MAX_EXTRACTED + " characters are collected (the most kept)";
+                break;
+            }
+            Observation page = Observation.capture(a11y);
+            if (MoneyGuard.isBlockedApp(ctx, page.packageName)) {
+                why = "a money app is in front";
+                break;
+            }
+            String text = transcribe(page, what, rec);
+            if (text == null) return READ_TOOL + " FAILED: no screenshot to read (text-only model or a secure screen)";
+            boolean done = false;
+            if (!stopAt.isEmpty()) {
+                int at = text.indexOf(stopAt);
+                if (at >= 0) {
+                    // The page where the next part begins: keep what comes before its heading.
+                    text = text.substring(0, at).trim();
+                    done = true;
+                    why = "reached \"" + clip(stopAt, 40) + "\"";
+                }
+            }
+            if (!text.isEmpty()) {
+                if (collect(text)) {
+                    pages++;
+                    chars += text.length();
+                    unchanged = 0;
+                    lastText = text;
+                } else if (!done && ++unchanged >= 2) {
+                    why = "the page stopped changing (the end, or turning the page does nothing here)";
+                    break;
+                }
+            }
+            if (done) break;
+            AppLog.i(AppLog.AGENT, "read_pages: page " + (i + 1) + ", " + text.length() + " chars, " + extracted.length() + " collected");
+            String turned = turnPage(a11y, page, turn);
+            if (turned.contains("FAILED")) {
+                why = "turning the page failed: " + turned;
+                break;
+            }
+            RunState.stepAdded(); // keeps the bubble's progress moving
+        }
+        saveProgress();
+        return READ_TOOL + " ok: " + pages + " pages, " + chars + " characters added (collected " + extracted.length()
+                + " in all; kept for the answer, do not copy them). Stopped because: " + why + "."
+                + (lastText.isEmpty() ? "" : " The last page read ends with: \"" + ending(lastText) + "\"");
+    }
+
+    private String turnPage(AgentAccessibilityService a11y, Observation page, String how) throws Exception {
+        JSONObject a = new JSONObject();
+        String name;
+        if ("tap_right".equals(how)) {
+            name = "tap";
+            a.put("x", 920).put("y", 500).put("target_description", "right edge of the page");
+        } else {
+            name = "swipe";
+            a.put("direction", "swipe_up".equals(how) ? "up" : "left").put("distance", "medium");
+        }
+        return Actions.execute(a11y, page, new ChatClient.ToolCall(name, a));
+    }
+
+    /**
+     * The reading text on the screen, by one model call without reasoning; "" when there is none,
+     * null when there is nothing to read from (no screenshot and no listed text).
+     */
+    private String transcribe(Observation obs, String what, RunRecord.Step rec) throws Exception {
+        StringBuilder listed = new StringBuilder();
+        for (Observation.Element e : obs.elements) {
+            String t = Sensitive.buttonText(e.label);
+            if (t.length() > 1) listed.append(t).append('\n');
+        }
+        boolean image = run.screenshot && obs.jpeg != null;
+        if (!image && listed.length() == 0) return null;
+        String user = "Transcribe the reading text on this phone screen" + (what.isEmpty() ? "" : " (wanted: " + clip(what, 120) + ")")
+                + ". If there is no reading text, output exactly: (none)"
+                + (listed.length() == 0 ? "" : "\n\nText the screen reports through accessibility (may be partial or "
+                + "include buttons):\n" + clip(listed.toString(), 6000));
+        // Copying text needs no reasoning, and reasoning took most of the time and tokens (up to 3,000 per page).
+        boolean thinking = client.noThinking();
+        ChatClient.Result r;
+        try {
+            client.noThinking(true);
+            r = client.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
+        } catch (ChatClient.HttpError e) {
+            if (e.code != 400) throw e;
+            AppLog.i(AppLog.AGENT, "transcribe: the service rejects the no-thinking switch, retrying without it");
+            client.noThinking(false);
+            r = client.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
+        } finally {
+            client.noThinking(thinking);
+        }
+        rec.promptTokens += r.promptTokens;
+        rec.completionTokens += r.completionTokens;
+        String text = r.text == null ? "" : r.text.trim();
+        return text.startsWith("(none)") ? "" : text;
+    }
+
+    /**
+     * Adds a page to the collected text; false when it is the page added last (it did not change).
+     * A reader's running header (the chapter title repeated at the top of every page) is dropped
+     * after its first appearance.
+     */
+    private boolean collect(String text) {
+        if (samePage(text, lastExtract)) return false;
+        lastExtract = text;
+        int nl = text.indexOf('\n');
+        String first = (nl < 0 ? text : text.substring(0, nl)).trim();
+        if (!first.isEmpty() && first.length() <= 40 && first.equals(lastHeader) && nl > 0) {
+            text = text.substring(nl + 1).trim();
+        }
+        if (first.length() <= 40) lastHeader = first;
+        // A chapter heading in a page's top lines is the reader's running header after its first time.
+        String[] lines = text.split("\n", -1);
+        StringBuilder kept = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (i < 3 && line.length() <= 40 && CHAPTER_HEAD.matcher(line).find() && !seenHeadings.add(line)) continue;
+            if (kept.length() > 0) kept.append('\n');
+            kept.append(lines[i]);
+        }
+        text = kept.toString().trim();
+        if (text.isEmpty()) return true; // only a repeated header: the page counts as read
+        extractParts++;
+        if (extracted.length() > 0) extracted.append("\n\n");
+        extracted.append(text);
+        try {
+            RunStore.saveExtracted(ctx, run.id, extracted.toString());
+        } catch (Exception e) {
+            AppLog.w(AppLog.AGENT, "collected text not saved: " + e.getMessage());
+        }
+        AppLog.i(AppLog.AGENT, "extract_text: " + text.length() + " chars, " + extracted.length() + " collected in " + extractParts + " parts");
+        return true;
+    }
+
+    private static String ending(String text) {
+        return (text.length() > 60 ? text.substring(text.length() - 60) : text).replace('\n', ' ');
     }
 
     /** "update_memory 212, tap 64": how much of the output each tool call's arguments took (characters). */
@@ -850,6 +1138,24 @@ final class FlashLoop {
                             .put("answer", prop("string", "Final answer or failure reason.")),
                     new String[]{"status", "answer"});
             if (finishOnly) return new JSONArray().put(finish);
+            JSONObject readTool = tool(READ_TOOL, "Read many pages in one go, starting with the one on screen: each "
+                            + "page's reading text is copied into the collected text, then the page is turned, until stop_at "
+                            + "appears, the page stops changing, or the cap. No model turn per page.",
+                    new JSONObject()
+                            .put("turn", new JSONObject().put("type", "string")
+                                    .put("enum", new JSONArray().put("swipe_left").put("swipe_up").put("tap_right"))
+                                    .put("description", "How the next page comes: swipe_left (book readers, default), "
+                                            + "swipe_up (articles, chats), tap_right (readers that turn on a tap)."))
+                            .put("pages", prop("integer", "Most pages to read, 1-" + MAX_READ_PAGES + " (default 20)."))
+                            .put("stop_at", prop("string", "Text that starts the part after the wanted one, e.g. \"第4章\"; "
+                                    + "the page where it appears is kept up to it, then reading stops."))
+                            .put("what", prop("string", "What you are collecting, e.g. \"chapters 1-3\".")),
+                    new String[]{});
+            JSONObject extractTool = tool(EXTRACT_TOOL, "Copy the reading text on the current screen (an article, "
+                            + "messages, a book page) into the text collected for the user; it is read from the screenshot, "
+                            + "so it works where the element list has no text. Call once per page, then turn the page.",
+                    new JSONObject().put("what", prop("string", "What you are collecting, e.g. \"chapter 2 text\".")),
+                    new String[]{});
             JSONObject list = new JSONObject().put("type", "array").put("items", new JSONObject().put("type", "string"));
             JSONObject memory = tool(MEMORY_TOOL, "Replace the task memory (kept for the whole task, shown at the top of "
                             + "every turn). Call it next to your action whenever progress, facts, dead ends or the plan change. "
@@ -901,6 +1207,8 @@ final class FlashLoop {
                             new JSONObject().put("ms", prop("integer", "Milliseconds, 200-10000.")),
                             new String[]{"ms"}))
                     .put(memory)
+                    .put(extractTool)
+                    .put(readTool)
                     .put(finish);
         } catch (Exception e) {
             throw new IllegalStateException(e);
