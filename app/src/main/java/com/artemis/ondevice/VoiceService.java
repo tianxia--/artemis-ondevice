@@ -166,6 +166,8 @@ public class VoiceService extends Service implements Runnable {
                 boolean requested = callRequested;
                 if (!requested) {
                     float[] samples = read();
+                    recent.addLast(samples);
+                    while (recent.size() > WAKE_AUDIO_CHUNKS) recent.removeFirst();
                     long now = System.currentTimeMillis();
                     updateTest(engine);
                     boolean spotted = engine.wakeWord(samples);
@@ -182,6 +184,10 @@ public class VoiceService extends Service implements Runnable {
                     if (spotted) AppLog.i(AppLog.VOICE, "wake word heard by the spotter");
                     else if (recognized) AppLog.i(AppLog.VOICE, "wake word heard by the recognizer (the spotter missed it)");
                     else continue;
+                    if (!wakeVoiceAllowed(engine)) {
+                        engine.resetWakeWord();
+                        continue;
+                    }
                 }
                 callRequested = false;
                 wakes++;
@@ -380,6 +386,39 @@ public class VoiceService extends Service implements Runnable {
     }
 
     // ------------------------------------------------------------------ audio helpers
+
+    /** The last ~2 s of microphone audio: the wake word itself when it is heard. */
+    private final java.util.ArrayDeque<float[]> recent = new java.util.ArrayDeque<>();
+    private static final int WAKE_AUDIO_CHUNKS = 20; // of CHUNK = 0.1 s
+    /**
+     * Lower than {@link Voiceprint#THRESHOLD}: the wake word is short and comes through the
+     * recognition microphone path, while voiceprints are recorded on the call path, which scores the
+     * same voice a little higher. Other people scored 0.0-0.3 in calls; tune from the logged scores.
+     */
+    private static final float WAKE_THRESHOLD = 0.25f;
+
+    /**
+     * With voiceprints enrolled, only those people wake the phone: the wake word's audio is compared
+     * with each of them. Wakes as before when nobody is enrolled or the audio is too short to tell.
+     */
+    private boolean wakeVoiceAllowed(SpeechEngine engine) {
+        java.util.List<float[]> prints = Voiceprint.embeddings(this);
+        if (prints.isEmpty()) return true;
+        int n = 0;
+        for (float[] c : recent) n += c.length;
+        float[] audio = new float[n];
+        int at = 0;
+        for (float[] c : recent) {
+            System.arraycopy(c, 0, audio, at, c.length);
+            at += c.length;
+        }
+        float score = engine.voiceScore(prints, audio);
+        boolean ok = Float.isNaN(score) || score >= WAKE_THRESHOLD;
+        AppLog.i(AppLog.VOICE, String.format(java.util.Locale.ROOT, "wake word voiceprint: %s (%s of %d people)",
+                Float.isNaN(score) ? "not checked" : String.format(java.util.Locale.ROOT, "%.2f", score),
+                ok ? "enrolled voice, waking" : "no enrolled voice, ignored", prints.size()));
+        return ok;
+    }
 
     private float[] read() throws InterruptedException {
         if (Thread.interrupted()) throw new InterruptedException();

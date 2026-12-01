@@ -317,8 +317,8 @@
     <string name="wake_word_no_models">The voice models are not packaged, so the wake word cannot be changed</string>
     <string name="wake_word_bad_char">\"%1$s\" cannot be used in a wake word; pick another character</string>
     <string name="wake_word_saved">Wake word changed to \"%1$s\"</string>
-    <string name="voiceprint_label">Voiceprints: only listen to your household</string>
-    <string name="voiceprint_hint">Record each person once. Voice calls then ignore anyone without a voiceprint. Readers read three sentences; children can pick \"Repeat after the phone\" or \"Just talk\", five recordings each. Voiceprints stay on the phone and are never uploaded. Very short words (\"OK\", \"stop\") are not checked. Note: anyone with a voiceprint can confirm sensitive actions by voice.</string>
+    <string name="voiceprint_label">Voiceprints: only your household can wake and talk</string>
+    <string name="voiceprint_hint">Record each person once. Then only they can wake the phone with the wake word, and voice calls ignore anyone else. Readers read three sentences; children can pick \"Repeat after the phone\" or \"Just talk\", five recordings each. Voiceprints stay on the phone and are never uploaded. Very short words (\"OK\", \"stop\") are not checked. Note: anyone with a voiceprint can confirm sensitive actions by voice.</string>
     <string name="voiceprint_none">Not recorded</string>
     <string name="voiceprint_enroll">Record voiceprint</string>
     <string name="voiceprint_title">Record voiceprint</string>

@@ -321,8 +321,8 @@
     <string name="wake_word_no_models">语音模型没有打包，没法设置唤醒词</string>
     <string name="wake_word_bad_char">「%1$s」没法用在唤醒词里，换一个字吧</string>
     <string name="wake_word_saved">唤醒词改成了「%1$s」</string>
-    <string name="voiceprint_label">声纹：只听家里人的声音</string>
-    <string name="voiceprint_hint">每个人录一次。录入后，语音通话会忽略没录过声纹的人说的话。认字的读三句话；小孩可以选「跟着手机说」或「随便说几句」，各录五段。声纹只保存在手机上，不会上传。很短的话（比如「好」「停」）不做判断。注意：录了声纹的人都能用语音确认敏感操作。</string>
+    <string name="voiceprint_label">声纹：只有家里人能唤醒和对话</string>
+    <string name="voiceprint_hint">每个人录一次。录入后，只有录过声纹的人能用唤醒词叫醒手机，语音通话中也会忽略其他人说的话。认字的读三句话；小孩可以选「跟着手机说」或「随便说几句」，各录五段。声纹只保存在手机上，不会上传。很短的话（比如「好」「停」）不做判断。注意：录了声纹的人都能用语音确认敏感操作。</string>
     <string name="voiceprint_none">还没有录入</string>
     <string name="voiceprint_enroll">录入声纹</string>
     <string name="voiceprint_title">录入声纹</string>
