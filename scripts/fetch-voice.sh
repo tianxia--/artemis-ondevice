@@ -9,13 +9,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="${SHERPA_BASE_URL:-https://github.com/k2-fsa/sherpa-onnx/releases/download}"
+# Models whose upstream file changed after we pinned it are mirrored unchanged in this project's release.
+MIRROR="${ARTEMIS_MODELS_URL:-https://github.com/tianxia--/artemis-ondevice/releases/download/voice-models-1}"
 LIBS="$ROOT/app/libs"
 ASSETS="$ROOT/app/src/main/assets/voice"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-fetch() { # <release path> <sha256> <output file>
-  local url="$BASE/$1" out="$3"
+fetch() { # <release path, or a full URL> <sha256> <output file>
+  local url="$1" out="$3"
+  case "$url" in http*) ;; *) url="$BASE/$1" ;; esac
   echo "downloading $1"
   curl -fL --retry 3 --max-time 600 -o "$out" "$url"
   echo "$2  $out" | shasum -a 256 -c - >/dev/null || { echo "SHA-256 mismatch: $1" >&2; exit 1; }
@@ -77,7 +80,8 @@ fi
 # Settings, voice calls ignore sentences spoken by other people nearby.
 if [ ! -f "$ASSETS/spk/model.onnx" ]; then
   mkdir -p "$ASSETS/spk"
-  fetch speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx \
+  # sherpa-onnx replaced this file upstream (its SHA-256 changed); the pinned one is mirrored.
+  fetch "$MIRROR/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx" \
     f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11 "$ASSETS/spk/model.onnx"
 fi
 

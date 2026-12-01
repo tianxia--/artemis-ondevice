@@ -23,7 +23,8 @@ Third-party components bundled in the APK:
   detection, speaker verification) downloaded by scripts/fetch-voice.sh from the sherpa-onnx
   releases; each model remains under its authors' license, listed on the sherpa-onnx model
   pages. Speaker verification uses 3D-Speaker CAM++ (https://github.com/modelscope/3D-Speaker,
-  Apache License 2.0); voice activity detection uses Silero VAD (MIT); sentence recognition in
+  Apache License 2.0), mirrored unchanged in this project's voice-models-1 release since the
+  upstream file was replaced; voice activity detection uses Silero VAD (MIT); sentence recognition in
   voice calls uses Paraformer small from FunASR (https://github.com/modelscope/FunASR) by
   Alibaba Group, under the FunASR Model Open Source License; it is not bundled but downloaded
   by the app, unchanged, from this project's GitHub release "voice-models-1".
