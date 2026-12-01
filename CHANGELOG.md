@@ -21,6 +21,7 @@ All notable changes to this project are listed here. The format follows
   - Development builds only: with `WRITE_SECURE_SETTINGS` granted over adb, the app turns the service back on by itself when it starts. Users are never asked for this.
 - "打开番茄阅读"-style tasks (only opening one app) open the app directly without a model call: about 3 s and no tokens instead of several model turns.
 - Several voiceprints (Settings > Voice): add each person who may talk to the phone, by name, and delete them one by one; only they can wake the phone with the wake word, and voice calls listen to them and ignore the rest. Recording asks for a name and a way: read three sentences, repeat five short sentences after the phone's voice (children who cannot read), or just talk five times (count, sing a song). An existing voiceprint is kept as the first person.
+- Updates from GitHub (Settings > General > Check for updates): the latest release's APK is downloaded with resume, checked against its published SHA-256 and signing key, and handed to the system installer, which asks before installing. Over mobile data it asks first; Home mentions a new version once, checking at most once a day.
 - The screen stays on while a task runs; the agent's gestures do not count as activity, so the screen timeout used to turn it off mid-task.
 
 ### Fixed

@@ -647,6 +647,23 @@
 
                 <TextView
                     style="@style/SettingsSection"
+                    android:text="@string/section_update" />
+
+                <TextView
+                    android:id="@+id/update_state"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.Artemis.Caption" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/update_check"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/update_check" />
+
+                <TextView
+                    style="@style/SettingsSection"
                     android:text="@string/section_data" />
 
                 <com.google.android.material.button.MaterialButton

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only exported log bundles can be shared (LogExport). -->
+<!-- Only exported log bundles (LogExport) and downloaded update APKs (AppUpdate) can be shared. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

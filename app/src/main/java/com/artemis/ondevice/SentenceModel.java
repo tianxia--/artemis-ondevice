@@ -194,7 +194,7 @@ final class SentenceModel {
         }
     }
 
-    private static String sha256(File f) throws Exception {
+    static String sha256(File f) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         try (InputStream in = new java.io.FileInputStream(f)) {
             byte[] buf = new byte[64 * 1024];

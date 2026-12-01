@@ -211,6 +211,7 @@ public class SettingsActivity extends AppCompatActivity {
         });
         renderVoiceprint();
         setupSentenceModel();
+        setupUpdate();
     }
 
     /** Voice calls' sentence recognizer, downloaded on demand (SentenceModel). */
@@ -785,5 +786,98 @@ public class SettingsActivity extends AppCompatActivity {
         } catch (Exception ex) {
             Toast.makeText(this, ex.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ------------------------------------------------------------------ app updates
+
+    private final android.os.Handler updateUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private AppUpdate.Release offered;
+
+    /** Settings > General: the version, "Check for updates", and a download in progress. */
+    private void setupUpdate() {
+        findViewById(R.id.update_check).setOnClickListener(v -> checkUpdate());
+        renderUpdate(null);
+    }
+
+    private void renderUpdate(String line) {
+        TextView state = findViewById(R.id.update_state);
+        String current = getString(R.string.update_current, LogExport.versionName(this));
+        if (AppUpdate.state == AppUpdate.State.DOWNLOADING) {
+            line = getString(R.string.update_downloading, AppUpdate.percent());
+            updateUi.postDelayed(() -> { if (!isDestroyed()) renderUpdate(null); }, 1000);
+        }
+        state.setText(line == null ? current : current + "\n" + line);
+        findViewById(R.id.update_check).setEnabled(AppUpdate.state != AppUpdate.State.DOWNLOADING);
+    }
+
+    private void checkUpdate() {
+        renderUpdate(getString(R.string.update_checking));
+        new Thread(() -> {
+            try {
+                AppUpdate.Release r = AppUpdate.latest();
+                AppUpdate.markChecked(this);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (!AppUpdate.newer(r.version, LogExport.versionName(this)) || r.url.isEmpty()) {
+                        renderUpdate(getString(R.string.update_latest, r.tag));
+                        return;
+                    }
+                    renderUpdate(getString(R.string.update_available, r.tag));
+                    offerUpdate(r);
+                });
+            } catch (Exception e) {
+                AppLog.w(AppLog.APP, "update check failed: " + e.getMessage());
+                runOnUiThread(() -> { if (!isDestroyed()) renderUpdate(getString(R.string.update_check_failed, String.valueOf(e.getMessage()))); });
+            }
+        }, "artemis-update-check").start();
+    }
+
+    /** What changed, then download (asking first on mobile data) and install. */
+    private void offerUpdate(AppUpdate.Release r) {
+        offered = r;
+        String notes = r.notes.length() > 1500 ? r.notes.substring(0, 1500) + "…" : r.notes;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.update_title, r.tag))
+                .setMessage(notes.isEmpty() ? getString(R.string.update_no_notes) : notes)
+                .setPositiveButton(getString(R.string.update_download, r.size / (1 << 20)), (d, w) -> {
+                    if (AppUpdate.apk(this, r).isFile() || !SentenceModel.metered(this)) {
+                        startUpdate(r, false);
+                    } else {
+                        new MaterialAlertDialogBuilder(this)
+                                .setMessage(getString(R.string.update_mobile_data, r.size / (1 << 20)))
+                                .setPositiveButton(R.string.update_use_mobile, (d2, w2) -> startUpdate(r, true))
+                                .setNegativeButton(R.string.cancel, null)
+                                .show();
+                    }
+                })
+                .setNegativeButton(R.string.choose_later, null)
+                .show();
+    }
+
+    private void startUpdate(AppUpdate.Release r, boolean mobileData) {
+        AppUpdate.download(this, r, mobileData, () -> runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            switch (AppUpdate.state) {
+                case READY: {
+                    java.io.File apk = AppUpdate.apk(this, r);
+                    String problem = AppUpdate.signatureProblem(this, apk);
+                    if (problem != null) {
+                        renderUpdate(getString(R.string.update_cannot_install));
+                        new MaterialAlertDialogBuilder(this).setMessage(problem)
+                                .setPositiveButton(android.R.string.ok, null).show();
+                    } else {
+                        renderUpdate(getString(R.string.update_ready));
+                        AppUpdate.install(this, apk);
+                    }
+                    break;
+                }
+                case PAUSED:
+                    renderUpdate(getString(R.string.update_paused));
+                    break;
+                default:
+                    renderUpdate(getString(R.string.update_failed, AppUpdate.error));
+            }
+        }));
+        renderUpdate(null);
     }
 }

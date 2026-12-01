@@ -144,6 +144,7 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
         renderSuggestions();
         RunState.subscribe(this);
         loadHistory();
+        checkUpdateDaily();
     }
 
     /** Saved skills first (they replay without model calls), then the built-in examples. */
@@ -237,6 +238,34 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
     }
 
     // ------------------------------------------------------------------ rendering
+
+    /**
+     * Once a day: a newer release on GitHub is mentioned here once, with a button to Settings >
+     * General, where it is downloaded and installed.
+     */
+    private void checkUpdateDaily() {
+        if (!AppUpdate.dueForCheck(this) || SentenceModel.offline(this)) return;
+        AppUpdate.markChecked(this);
+        new Thread(() -> {
+            try {
+                AppUpdate.Release r = AppUpdate.latest();
+                if (!AppUpdate.newer(r.version, LogExport.versionName(this)) || r.url.isEmpty()
+                        || AppUpdate.announced(this, r.tag)) return;
+                AppLog.i(AppLog.APP, "update available: " + r.tag);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    AppUpdate.markAnnounced(this, r.tag);
+                    com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content),
+                                    getString(R.string.update_available, r.tag),
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                            .setAction(R.string.update_view, v -> startActivity(SettingsPages.open(this, "general")))
+                            .show();
+                });
+            } catch (Exception e) {
+                AppLog.i(AppLog.APP, "daily update check skipped: " + e.getMessage());
+            }
+        }, "artemis-update-check").start();
+    }
 
     private void renderSetup() {
         boolean a11y = AgentAccessibilityService.get() != null;

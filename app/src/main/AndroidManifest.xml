@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets Settings ask to stop battery optimization, so voice wake-up keeps running. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Updates from GitHub releases: the system installer asks the user each time (AppUpdate). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Development only: granted over adb (never requested from users), it lets the app turn its own
          accessibility service back on after a force-stop (A11yKeeper). -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -119,7 +121,8 @@
             </intent-filter>
         </receiver>
 
-        <!-- Shares exported logs (LogExport) from cache/exports only. -->
+        <!-- Shares exported logs (LogExport) from cache/exports, and update APKs (AppUpdate) from
+             cache/updates with the installer; nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
