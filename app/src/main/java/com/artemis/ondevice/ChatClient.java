@@ -112,6 +112,18 @@ final class ChatClient {
     }
 
     /**
+     * Another client for the same service, key, usage counting and thinking switch: a client
+     * keeps per-call state, so calls running at the same time each need their own.
+     */
+    ChatClient copy() {
+        ChatClient c = new ChatClient(provider, apiKey);
+        c.usageCtx = usageCtx;
+        c.purpose = purpose;
+        c.noThinking = noThinking;
+        return c;
+    }
+
+    /**
      * Aborts the request in flight and any later one. Stop uses this: a thread interrupt does not
      * wake a blocked socket read, closing the connection does.
      */

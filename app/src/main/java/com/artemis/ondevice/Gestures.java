@@ -46,6 +46,24 @@ final class Gestures {
                 .addStroke(new GestureDescription.StrokeDescription(path, 0L, d)).build(), timeoutMs + d);
     }
 
+    /**
+     * Moves content without a fling: a slow drag, then the finger held still before lifting, so
+     * a list or page stops where the finger stopped instead of coasting past what was in between
+     * (a quick swipe skipped list items). For reading screen by screen.
+     */
+    static boolean scroll(AccessibilityService s, float x1, float y1, float x2, float y2, long timeoutMs) {
+        Path drag = new Path();
+        drag.moveTo(x1, y1);
+        drag.lineTo(x2, y2);
+        GestureDescription.StrokeDescription move = new GestureDescription.StrokeDescription(drag, 0L, 700L, true);
+        if (!dispatch(s, new GestureDescription.Builder().addStroke(move).build(), timeoutMs + 700)) return false;
+        Path hold = new Path();
+        hold.moveTo(x2, y2);
+        hold.lineTo(x2 + 1, y2); // a still finger (a stroke needs some path)
+        return dispatch(s, new GestureDescription.Builder()
+                .addStroke(move.continueStroke(hold, 0L, 250L, false)).build(), timeoutMs + 250);
+    }
+
     /** ACTION_SET_TEXT on the input-focused field, else the first visible editable field. */
     static boolean setText(AccessibilityService s, String text, boolean append) {
         AccessibilityNodeInfo node = findInputNode(s);

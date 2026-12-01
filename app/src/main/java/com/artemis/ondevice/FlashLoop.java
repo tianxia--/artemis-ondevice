@@ -130,9 +130,12 @@ final class FlashLoop {
     private final StringBuilder extracted = new StringBuilder();
     private int extractParts;
     private String lastExtract = "";
-    /** First line of the last collected page, to drop a reader's repeated running header. */
-    private String lastHeader = "";
-    private final java.util.Set<String> seenHeadings = new java.util.HashSet<>();
+    /** Lines seen at the top of collected pages, to drop running headers. */
+    private final java.util.Set<String> topLines = new java.util.HashSet<>();
+    /** Openings of every collected page, so a page read again (scrolled back to) is not added twice. */
+    private final java.util.Set<String> pageSignatures = new java.util.HashSet<>();
+    /** The last collected page's lines (squashed), to drop what the next screen repeats. */
+    private List<String> lastLines = new ArrayList<>();
     private static final java.util.regex.Pattern CHAPTER_HEAD = java.util.regex.Pattern.compile(
             "^(第[0-9零〇一二三四五六七八九十百千两]+[章节回卷集部]|Chapter\\s+\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE);
 
@@ -640,12 +643,14 @@ final class FlashLoop {
                         + ". If the first part happens in one of them, open it with `open_app` in your first turn. ")
                 + "If `open_app` says the app is not in front yet, a dialog is usually asking to allow it: handle the "
                 + "dialog instead of launching again.\n"
-                + "4b. To read or collect text (an article, a chat, chapters of a book): once the first page to read is on "
-                + "screen, call `read_pages` with how pages turn here, a page cap and `stop_at` set to the heading that "
-                + "follows the last wanted part (for the first three chapters: \"第4章\"); it reads and turns the pages by "
-                + "itself, so one call can cover several chapters. Use `extract_text` for a single screen. The text is "
-                + "collected and given to the user with your answer automatically: never copy it into memory or into finish. "
-                + "Check the result of read_pages, then continue or finish.\n"
+                + "4b. To read or collect longer content of any kind (an article, a document, a chat history, a list, "
+                + "chapters of a book): once its start is on screen, call `read_pages` with how this content moves on "
+                + "(`swipe_up` when it scrolls, `swipe_left` or `tap_right` when it turns by pages), a page cap, and `stop_at`: "
+                + "text that begins the part after the wanted one (the next heading, chapter, date or name; e.g. \"第4章\" "
+                + "for the first three chapters), or leave stop_at out to read to the end or the cap. It reads and moves on "
+                + "by itself, so one call covers many screens. Use `extract_text` for a single screen. The text is collected "
+                + "and given to the user with your answer automatically: never copy it into memory or into finish. Check the "
+                + "result of read_pages, then continue or finish.\n"
                 + "5. You may call up to " + MAX_ACTIONS_PER_TURN + " action tools per turn (update_memory and extract_text do not count); "
                 + "they run in order, and the rest of the turn stops at the first failed or skipped action.\n"
                 + "6. If `type_text` reports no editable field, it has put your text on the clipboard: long-press the input "
@@ -960,71 +965,153 @@ final class FlashLoop {
                 + ending(text) + "\"";
     }
 
+    /** Pages transcribed at the same time by read_pages; the rest waits in page order. */
+    private static final int READ_PARALLEL = 3;
+
     /**
-     * read_pages: reads page after page without a model step in between: transcribe, turn the
-     * page, again, until the stop text appears (kept out), the page stops changing (the end, or the
-     * turn did nothing), the page cap, or a stop. One agent step instead of one per page: about a
-     * tenth of the tokens and time for a chapter.
+     * read_pages: reads page after page without a model step in between, and without waiting for
+     * each page's transcription: the screenshot goes to a reader thread (up to {@link #READ_PARALLEL}
+     * at once) and the page is turned right away; results are added in page order. Stops at the
+     * stop text (kept out), when the screen stops changing after a turn (the end, or the turn does
+     * nothing), at the page cap, or on a stop. Pages read past a stop are discarded.
      */
     private String readPages(AgentAccessibilityService a11y, JSONObject args, RunRecord.Step rec) throws Exception {
         int cap = Math.max(1, Math.min(MAX_READ_PAGES, args.optInt("pages", 20)));
         String turn = args.optString("turn", "swipe_left");
         String stopAt = args.optString("stop_at").trim();
         String what = args.optString("what").trim();
-        int pages = 0, chars = 0, unchanged = 0;
-        String why = "read " + cap + " pages (the cap)";
-        String lastText = "";
-        for (int i = 0; i < cap; i++) {
-            if (stop.stopped()) {
-                why = "stopped by the user";
-                break;
-            }
-            waitWhilePaused();
-            if (extracted.length() >= MAX_EXTRACTED) {
-                why = MAX_EXTRACTED + " characters are collected (the most kept)";
-                break;
-            }
-            Observation page = Observation.capture(a11y);
-            if (MoneyGuard.isBlockedApp(ctx, page.packageName)) {
-                why = "a money app is in front";
-                break;
-            }
-            String text = transcribe(page, what, rec);
-            if (text == null) return READ_TOOL + " FAILED: no screenshot to read (text-only model or a secure screen)";
-            boolean done = false;
-            if (!stopAt.isEmpty()) {
-                int at = text.indexOf(stopAt);
-                if (at >= 0) {
-                    // The page where the next part begins: keep what comes before its heading.
-                    text = text.substring(0, at).trim();
-                    done = true;
-                    why = "reached \"" + clip(stopAt, 40) + "\"";
-                }
-            }
-            if (!text.isEmpty()) {
-                if (collect(text)) {
-                    pages++;
-                    chars += text.length();
-                    unchanged = 0;
-                    lastText = text;
-                } else if (!done && ++unchanged >= 2) {
-                    why = "the page stopped changing (the end, or turning the page does nothing here)";
+        ReadState st = new ReadState(cap);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(READ_PARALLEL);
+        final java.util.List<ChatClient> readers = java.util.Collections.synchronizedList(new ArrayList<>());
+        final ThreadLocal<ChatClient> reader = ThreadLocal.withInitial(() -> {
+            ChatClient c = client.copy().noThinking(true);
+            readers.add(c);
+            return c;
+        });
+        java.util.ArrayDeque<java.util.concurrent.Future<Transcript>> inFlight = new java.util.ArrayDeque<>();
+        byte[] prevThumb = null;
+        int still = 0;
+        try {
+            for (int i = 0; i < cap && !st.done; i++) {
+                if (stop.stopped()) {
+                    st.stopWith("stopped by the user");
                     break;
                 }
+                waitWhilePaused();
+                if (extracted.length() >= MAX_EXTRACTED) {
+                    st.stopWith(MAX_EXTRACTED + " characters are collected (the most kept)");
+                    break;
+                }
+                Observation page = Observation.capture(a11y);
+                if (MoneyGuard.isBlockedApp(ctx, page.packageName)) {
+                    st.stopWith("a money app is in front");
+                    break;
+                }
+                // The turn did nothing (the end of the content, or this way does not turn pages here):
+                // no need to have the same screen read again.
+                byte[] thumb = thumbnail(page.jpeg);
+                if (prevThumb != null && thumb != null && sameScreen(prevThumb, thumb)) {
+                    if (++still >= 2) {
+                        st.stopWith("the page stopped changing (the end, or turning the page does nothing here)");
+                        break;
+                    }
+                } else {
+                    still = 0;
+                    final Observation p = page;
+                    inFlight.add(pool.submit(() -> transcribeWith(reader.get(), p, what)));
+                }
+                if (thumb != null) prevThumb = thumb;
+                // Add what is ready, in order; wait for the oldest when all readers are busy.
+                while (!inFlight.isEmpty() && !st.discard && (inFlight.size() >= READ_PARALLEL || inFlight.peek().isDone())) {
+                    take(inFlight.poll(), st, stopAt, rec);
+                }
+                if (st.done) break;
+                String turned = turnPage(a11y, page, turn);
+                if (turned.contains("FAILED")) {
+                    st.stopWith("turning the page failed: " + turned);
+                    break;
+                }
+                RunState.stepAdded(); // keeps the bubble's progress moving
             }
-            if (done) break;
-            AppLog.i(AppLog.AGENT, "read_pages: page " + (i + 1) + ", " + text.length() + " chars, " + extracted.length() + " collected");
-            String turned = turnPage(a11y, page, turn);
-            if (turned.contains("FAILED")) {
-                why = "turning the page failed: " + turned;
-                break;
+            while (!inFlight.isEmpty() && !st.discard && !stop.stopped()) take(inFlight.poll(), st, stopAt, rec);
+            if (st.failed != null) return st.failed;
+        } finally {
+            for (java.util.concurrent.Future<Transcript> f : inFlight) f.cancel(true);
+            synchronized (readers) {
+                for (ChatClient c : readers) c.cancel();
             }
-            RunState.stepAdded(); // keeps the bubble's progress moving
+            pool.shutdownNow();
         }
         saveProgress();
-        return READ_TOOL + " ok: " + pages + " pages, " + chars + " characters added (collected " + extracted.length()
-                + " in all; kept for the answer, do not copy them). Stopped because: " + why + "."
-                + (lastText.isEmpty() ? "" : " The last page read ends with: \"" + ending(lastText) + "\"");
+        return READ_TOOL + " ok: " + st.pages + " pages, " + st.chars + " characters added (collected " + extracted.length()
+                + " in all; kept for the answer, do not copy them). Stopped because: " + st.why + "."
+                + (st.lastText.isEmpty() ? "" : " The last page read ends with: \"" + ending(st.lastText) + "\"");
+    }
+
+    /** Progress of one read_pages call, updated on the loop's thread only. */
+    private static final class ReadState {
+        int pages, chars, unchanged;
+        /** Stop turning pages; pages already being read are still added (the end was reached). */
+        boolean done;
+        /** Drop pages still being read too (they come after the stop text, or reading failed). */
+        boolean discard;
+        String why, lastText = "", failed;
+        ReadState(int cap) { why = "read " + cap + " pages (the cap)"; }
+        void stopWith(String reason) {
+            done = true;
+            why = reason;
+        }
+    }
+
+    /** One page's transcription and what it cost. */
+    private static final class Transcript {
+        final String text; // null: nothing to read from
+        final int in, out;
+        Transcript(String text, int in, int out) { this.text = text; this.in = in; this.out = out; }
+    }
+
+    /** Adds one transcribed page (the oldest in flight) to the collected text. */
+    private void take(java.util.concurrent.Future<Transcript> f, ReadState st, String stopAt, RunRecord.Step rec) throws Exception {
+        Transcript t;
+        try {
+            t = f.get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause();
+            throw c instanceof Exception ? (Exception) c : new IllegalStateException(c);
+        }
+        rec.promptTokens += t.in;
+        rec.completionTokens += t.out;
+        if (t.text == null) {
+            st.failed = READ_TOOL + " FAILED: no screenshot to read (text-only model or a secure screen)";
+            st.done = st.discard = true;
+            return;
+        }
+        String text = t.text;
+        boolean last = false;
+        if (!stopAt.isEmpty()) {
+            int at = text.indexOf(stopAt);
+            if (at >= 0) {
+                // The page where the next part begins: keep what comes before its heading.
+                text = text.substring(0, at).trim();
+                last = true;
+            }
+        }
+        if (!text.isEmpty()) {
+            int before = extracted.length();
+            if (collect(text)) {
+                st.pages++;
+                st.chars += extracted.length() - before;
+                st.unchanged = 0;
+                st.lastText = text;
+                AppLog.i(AppLog.AGENT, "read_pages: page " + st.pages + ", " + text.length() + " chars, " + extracted.length() + " collected");
+            } else if (!last && ++st.unchanged >= 2) {
+                st.stopWith("the page stopped changing (the end, or turning the page does nothing here)");
+            }
+        }
+        if (last) {
+            st.stopWith("reached \"" + clip(stopAt, 40) + "\"");
+            st.discard = true; // pages read past it belong to the next part
+        }
     }
 
     private String turnPage(AgentAccessibilityService a11y, Observation page, String how) throws Exception {
@@ -1033,9 +1120,16 @@ final class FlashLoop {
         if ("tap_right".equals(how)) {
             name = "tap";
             a.put("x", 920).put("y", 500).put("target_description", "right edge of the page");
+        } else if ("swipe_up".equals(how)) {
+            // Scrolling content: half a screen without a fling, so nothing is skipped; what stays in view
+            // is merged away by collect().
+            float x = page.screenW / 2f;
+            boolean ok = Gestures.scroll(a11y, x, page.screenH * 0.78f, x, page.screenH * 0.28f, 3000);
+            Thread.sleep(400);
+            return "scroll(up) " + (ok ? "ok" : "FAILED");
         } else {
             name = "swipe";
-            a.put("direction", "swipe_up".equals(how) ? "up" : "left").put("distance", "medium");
+            a.put("direction", "left").put("distance", "medium");
         }
         return Actions.execute(a11y, page, new ChatClient.ToolCall(name, a));
     }
@@ -1045,72 +1139,134 @@ final class FlashLoop {
      * null when there is nothing to read from (no screenshot and no listed text).
      */
     private String transcribe(Observation obs, String what, RunRecord.Step rec) throws Exception {
+        boolean thinking = client.noThinking();
+        try {
+            Transcript t = transcribeWith(client.noThinking(true), obs, what);
+            rec.promptTokens += t.in;
+            rec.completionTokens += t.out;
+            return t.text;
+        } finally {
+            client.noThinking(thinking);
+        }
+    }
+
+    /**
+     * transcribe with a given client (read_pages runs several at once, one client each); the
+     * client should have thinking switched off, and is switched back on if the service rejects it.
+     */
+    private Transcript transcribeWith(ChatClient c, Observation obs, String what) throws Exception {
         StringBuilder listed = new StringBuilder();
         for (Observation.Element e : obs.elements) {
             String t = Sensitive.buttonText(e.label);
             if (t.length() > 1) listed.append(t).append('\n');
         }
         boolean image = run.screenshot && obs.jpeg != null;
-        if (!image && listed.length() == 0) return null;
+        if (!image && listed.length() == 0) return new Transcript(null, 0, 0);
         String user = "Transcribe the reading text on this phone screen" + (what.isEmpty() ? "" : " (wanted: " + clip(what, 120) + ")")
                 + ". If there is no reading text, output exactly: (none)"
                 + (listed.length() == 0 ? "" : "\n\nText the screen reports through accessibility (may be partial or "
                 + "include buttons):\n" + clip(listed.toString(), 6000));
         // Copying text needs no reasoning, and reasoning took most of the time and tokens (up to 3,000 per page).
-        boolean thinking = client.noThinking();
         ChatClient.Result r;
         try {
-            client.noThinking(true);
-            r = client.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
+            r = c.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
         } catch (ChatClient.HttpError e) {
-            if (e.code != 400) throw e;
+            if (e.code != 400 || !c.noThinking()) throw e;
             AppLog.i(AppLog.AGENT, "transcribe: the service rejects the no-thinking switch, retrying without it");
-            client.noThinking(false);
-            r = client.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
-        } finally {
-            client.noThinking(thinking);
+            c.noThinking(false);
+            r = c.complete(run.model, EXTRACT_SYSTEM, user, image ? obs.jpeg : null, null, EXTRACT_MAX_TOKENS);
         }
-        rec.promptTokens += r.promptTokens;
-        rec.completionTokens += r.completionTokens;
         String text = r.text == null ? "" : r.text.trim();
-        return text.startsWith("(none)") ? "" : text;
+        return new Transcript(text.startsWith("(none)") ? "" : text, r.promptTokens, r.completionTokens);
     }
 
     /**
-     * Adds a page to the collected text; false when it is the page added last (it did not change).
-     * A reader's running header (the chapter title repeated at the top of every page) is dropped
-     * after its first appearance.
+     * Adds a page to the collected text; false when nothing new is on it (the page did not move).
+     * Works for any content, not one app: a line repeated at the top of every page (a running
+     * header: a book or chapter title, an app's title bar, a chat name) is kept only the first
+     * time, and lines that repeat the end of the previous page (scrolling keeps part of the last
+     * screen in view) are left out.
      */
     private boolean collect(String text) {
-        if (samePage(text, lastExtract)) return false;
+        // Any page collected before, not only the last: scrolling back up must not add the top again.
+        String sig = pageSignature(text);
+        if (samePage(text, lastExtract) || (!sig.isEmpty() && !pageSignatures.add(sig))) return false;
         lastExtract = text;
-        int nl = text.indexOf('\n');
-        String first = (nl < 0 ? text : text.substring(0, nl)).trim();
-        if (!first.isEmpty() && first.length() <= 40 && first.equals(lastHeader) && nl > 0) {
-            text = text.substring(nl + 1).trim();
+        List<String> lines = new ArrayList<>();
+        for (String l : text.split("\n")) if (!l.trim().isEmpty()) lines.add(l);
+        // Running headers: short lines among a page's first two seen at the top of an earlier page.
+        for (int i = 0, checked = 0; i < lines.size() && checked < 2; checked++) {
+            String line = lines.get(i).trim(), key = squash(line);
+            boolean shortLine = line.length() <= 40 && (key.length() >= 4 || CHAPTER_HEAD.matcher(line).find());
+            if (shortLine && !topLines.add(key)) lines.remove(i);
+            else i++;
         }
-        if (first.length() <= 40) lastHeader = first;
-        // A chapter heading in a page's top lines is the reader's running header after its first time.
-        String[] lines = text.split("\n", -1);
-        StringBuilder kept = new StringBuilder();
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (i < 3 && line.length() <= 40 && CHAPTER_HEAD.matcher(line).find() && !seenHeadings.add(line)) continue;
-            if (kept.length() > 0) kept.append('\n');
-            kept.append(lines[i]);
-        }
-        text = kept.toString().trim();
-        if (text.isEmpty()) return true; // only a repeated header: the page counts as read
+        if (lines.isEmpty()) return true; // only a repeated header: the page counts as read
+        // Scrolling: drop the lines this page shares with the end of the last one.
+        List<String> keys = new ArrayList<>();
+        for (String l : lines) keys.add(squash(l));
+        int skip = overlap(lastLines, keys);
+        lastLines = keys;
+        if (skip >= lines.size()) return false;
+        String part = TextUtils.join("\n", lines.subList(skip, lines.size())).trim();
         extractParts++;
         if (extracted.length() > 0) extracted.append("\n\n");
-        extracted.append(text);
+        extracted.append(part);
         try {
             RunStore.saveExtracted(ctx, run.id, extracted.toString());
         } catch (Exception e) {
             AppLog.w(AppLog.AGENT, "collected text not saved: " + e.getMessage());
         }
-        AppLog.i(AppLog.AGENT, "extract_text: " + text.length() + " chars, " + extracted.length() + " collected in " + extractParts + " parts");
+        AppLog.i(AppLog.AGENT, "collected: " + part.length() + " chars" + (skip > 0 ? " (" + skip + " overlapping lines left out)" : "")
+                + ", " + extracted.length() + " in " + extractParts + " parts");
         return true;
+    }
+
+    /** A page's opening, spaces and punctuation left out: two readings of one screen share it. */
+    private static String pageSignature(String text) {
+        String x = squash(text);
+        return x.length() < 20 ? "" : x.substring(0, Math.min(60, x.length()));
+    }
+
+    /** A line without spaces and punctuation, for comparing two readings of it. */
+    private static String squash(String line) {
+        return line.replaceAll("[\\s\\p{Punct}，。！？、；：“”‘’（）《》【】…—·]+", "");
+    }
+
+    /**
+     * How many of the page's first lines repeat the end of the previous page. Both edges can be
+     * fuzzy (the item cut off at the bottom of one screen and at the top of the next is read
+     * differently, or not at all), so this is the longest run of equal lines that starts among the
+     * page's first few lines and ends among the previous page's last few; a run needs two lines, or
+     * one long line, to count.
+     */
+    static int overlap(List<String> prev, List<String> cur) {
+        final int edge = 4;
+        int best = 0;
+        for (int a = 0; a < Math.min(edge, cur.size()); a++) {
+            for (int b = 0; b < prev.size(); b++) {
+                if (prev.get(b).isEmpty() || !prev.get(b).equals(cur.get(a))) continue;
+                int n = 0;
+                while (a + n < cur.size() && b + n < prev.size() && prev.get(b + n).equals(cur.get(a + n))) n++;
+                boolean reachesEnd = b + n >= prev.size() - edge + 1;
+                // One short line counts only right at both edges (a list row cut in half by the scroll),
+                // and only if it is mostly letters: "194 MB" on two screens is no proof of overlap.
+                boolean cutRow = n == 1 && a <= 1 && b >= prev.size() - 2 && wordy(cur.get(a));
+                if (reachesEnd && (n >= 2 || cur.get(a).length() >= 12 || cutRow) && a + n > best) best = a + n;
+            }
+        }
+        return best;
+    }
+
+    /** At least four letters or characters and few digits: a name or phrase rather than a number. */
+    private static boolean wordy(String squashed) {
+        int letters = 0, digits = 0;
+        for (int i = 0; i < squashed.length(); i++) {
+            char c = squashed.charAt(i);
+            if (Character.isDigit(c)) digits++;
+            else if (Character.isLetter(c)) letters++;
+        }
+        return letters >= 4 && digits * 3 <= letters;
     }
 
     private static String ending(String text) {
