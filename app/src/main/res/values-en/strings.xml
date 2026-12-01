@@ -314,6 +314,7 @@
     <string name="update_allow_installs">Allow Artemis to install apps, then come back and tap Check for updates again.</string>
     <string name="update_view">View</string>
     <string name="extracted_header">—— Collected text (%1$d characters) ——</string>
+    <string name="error_billing">The model service refused the request: the account is in arrears or out of quota. Check its balance; with a plan (such as Alibaba Cloud Token Plan), use the plan\'s own base URL and API key, or usage goes to another account.</string>
     <string name="action_copy_text">Copy collected text</string>
     <string name="action_save_text">Save as file (Download/Artemis)</string>
     <string name="action_share_text">Share text file</string>

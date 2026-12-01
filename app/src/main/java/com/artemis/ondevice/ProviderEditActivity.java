@@ -115,9 +115,15 @@ public class ProviderEditActivity extends AppCompatActivity {
             }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(android.text.Editable s) {
+                String current = String.valueOf(realtimeUrl.getText()).trim();
                 String old = ProviderStore.realtimeUrlFor(before);
-                if (!old.isEmpty() && old.equals(String.valueOf(realtimeUrl.getText()).trim())) {
-                    realtimeUrl.setText(ProviderStore.realtimeUrlFor(String.valueOf(s)));
+                boolean derived = !old.isEmpty() && old.equals(current);
+                // Deleting the old URL letter by letter passes through "https:/" (no host) and empties
+                // the field: refill it while a realtime model needs it, so typing the new URL fills it.
+                boolean needed = current.isEmpty() && hasRealtimeModel();
+                if (derived || needed) {
+                    String next = ProviderStore.realtimeUrlFor(String.valueOf(s));
+                    if (derived || !next.isEmpty()) realtimeUrl.setText(next);
                 }
             }
         });
@@ -240,10 +246,13 @@ public class ProviderEditActivity extends AppCompatActivity {
      * With a realtime voice model and no realtime address yet, use the base URL's host: the key is
      * issued for one host, and a different one is refused with 401.
      */
+    private boolean hasRealtimeModel() {
+        for (ProviderStore.ModelSpec m : models) if (m.realtime()) return true;
+        return false;
+    }
+
     private void fillRealtimeUrl() {
-        boolean anyRealtime = false;
-        for (ProviderStore.ModelSpec m : models) anyRealtime |= m.realtime();
-        if (!anyRealtime || !String.valueOf(realtimeUrl.getText()).trim().isEmpty()) return;
+        if (!hasRealtimeModel() || !String.valueOf(realtimeUrl.getText()).trim().isEmpty()) return;
         String derived = ProviderStore.realtimeUrlFor(String.valueOf(url.getText()));
         if (!derived.isEmpty()) realtimeUrl.setText(derived);
     }

@@ -28,6 +28,8 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 - Opening an app by a near name ("番茄阅读" for 番茄小说) failed and the agent swiped through home-screen pages looking for it. The closest installed name is now used when one app clearly matches, the failure names the closest installed apps otherwise, and the agent is told the nearest names before its first step.
 - Turning pages in a book reader stopped the task as "the same action on the same screen repeated": the reader draws its text, so every page had the same element list. A repeat now also needs the screenshot to be unchanged (under 1% of a small greyscale copy, status bar left out).
+- Deleting the base URL letter by letter emptied the realtime voice URL for good; it now fills in again from the new base URL.
+- A model service refusing requests for billing reasons (arrears, no quota) now says so in plain words, with the hint that a plan such as Alibaba Cloud Token Plan needs its own base URL and key.
 - Tapping an app icon on the home screen no longer asks for confirmation (the model had flagged it as committing something).
 - Voice calls:
   - With some realtime models (qwen3.8-omni-flash-realtime) "好的" before a task only showed as a caption: an answer that also calls a tool came without audio. Its words are now spoken with the phone's own voice.

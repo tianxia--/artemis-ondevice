@@ -318,6 +318,7 @@
     <string name="update_allow_installs">请允许 Artemis 安装应用，然后回来再点一次「检查更新」。</string>
     <string name="update_view">查看</string>
     <string name="extracted_header">—— 提取的内容（%1$d 字）——</string>
+    <string name="error_billing">模型服务拒绝了请求：这个服务的账户欠费或额度用完了。请检查账户余额；如果用的是套餐（比如阿里云 Token Plan），对话地址和 API Key 都要用套餐专属的，用错会扣到别的账户。</string>
     <string name="action_copy_text">复制提取的正文</string>
     <string name="action_save_text">保存为文件（下载/Artemis）</string>
     <string name="action_share_text">分享文本文件</string>

@@ -378,7 +378,11 @@ final class FlashLoop {
                 status = RunRecord.STOPPED;
             } else {
                 status = RunRecord.ERROR;
-                answer = e.getClass().getSimpleName() + ": " + e.getMessage();
+                String msg = String.valueOf(e.getMessage());
+                // Billing refusals read as a raw JSON error; say what to check instead.
+                answer = msg.contains("Arrearage") || msg.contains("overdue-payment") || msg.contains("insufficient_quota")
+                        ? ctx.getString(R.string.error_billing) + "\n\n" + e.getClass().getSimpleName() + ": " + msg
+                        : e.getClass().getSimpleName() + ": " + msg;
             }
         }
         if (RunRecord.STOPPED.equals(status) && answer.isEmpty()) answer = ctx.getString(R.string.stopped_by_you);
