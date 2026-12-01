@@ -288,8 +288,7 @@ final class SpeechEngine {
             track.play();
             float[] cached = cache.get(text);
             if (cached != null) {
-                track.write(cached, 0, cached.length, AudioTrack.WRITE_BLOCKING);
-                written[0] = cached.length;
+                if (writeAll(track, cached)) written[0] = cached.length;
             } else {
                 // Not a lambda: the JNI side looks up invoke([F)Ljava/lang/Integer; by exact signature,
                 // and a lambda only has the erased invoke(Object) (NoSuchMethodError → abort).
@@ -300,15 +299,25 @@ final class SpeechEngine {
                             AppLog.i(AppLog.VOICE, "first audio after "
                                     + (System.currentTimeMillis() - t0) + " ms");
                         }
-                        track.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
+                        if (!writeAll(track, samples)) return 0; // playback stalled: stop synthesizing
                         written[0] += samples.length;
                         return 1; // keep going
                     }
                 });
             }
-            // write() returns once the last chunk is queued; wait for it to be heard.
+            // write() returns once the last chunk is queued; wait for it to be heard, but not forever.
+            int lastHead = -1;
+            long lastMove = System.currentTimeMillis();
             while (track.getPlaybackHeadPosition() < written[0]) {
                 if (track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) break;
+                int head = track.getPlaybackHeadPosition();
+                if (head != lastHead) {
+                    lastHead = head;
+                    lastMove = System.currentTimeMillis();
+                } else if (System.currentTimeMillis() - lastMove > STALL_MS) {
+                    AppLog.w(AppLog.VOICE, "speech playback stalled; stopped it");
+                    break;
+                }
                 Thread.sleep(50);
             }
         } finally {
@@ -338,6 +347,38 @@ final class SpeechEngine {
             out[2 * i + 1] = (byte) (s >> 8);
         }
         return out;
+    }
+
+    /** Playback that makes no progress this long is abandoned, so speech can never hang the voice service. */
+    private static final long STALL_MS = 3000;
+
+    /**
+     * Writes all samples without blocking forever: a track that stops taking audio (seen right
+     * after a call, while the phone switched out of communication mode) would otherwise hold the
+     * voice service, wake-up included, for good. False when it stalled.
+     */
+    private static boolean writeAll(AudioTrack track, float[] samples) {
+        int at = 0;
+        long lastMove = System.currentTimeMillis();
+        while (at < samples.length) {
+            int n = track.write(samples, at, samples.length - at, AudioTrack.WRITE_NON_BLOCKING);
+            if (n < 0) return false;
+            if (n > 0) {
+                at += n;
+                lastMove = System.currentTimeMillis();
+            } else if (System.currentTimeMillis() - lastMove > STALL_MS) {
+                AppLog.w(AppLog.VOICE, "speech playback stalled while writing; stopped it");
+                return false;
+            } else {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     void release() {

@@ -196,7 +196,9 @@ public class VoiceService extends Service implements Runnable {
                 if (!call(engine)) converse(engine);
                 restartMic();
                 engine.resetWakeWord();
-                status(getString(R.string.voice_waiting, engine.wakeWord()));
+                // A failed call's reason stays in the notification until the next call works.
+                status(callProblem == null ? getString(R.string.voice_waiting, engine.wakeWord())
+                        : getString(R.string.voice_waiting_after_failure, engine.wakeWord(), callProblem));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -254,7 +256,18 @@ public class VoiceService extends Service implements Runnable {
         awaitModels(engine);
         mic.stop(); // the call opens its own microphone, with echo cancellation
         try {
-            new VoiceCall(this, engine, voice, this::status).run();
+            VoiceCall call = new VoiceCall(this, engine, voice, this::status);
+            call.run();
+            String why = call.failure();
+            callProblem = why == null ? null : callFailure(why);
+            if (callProblem != null) {
+                // The call ended on the service's error (a model the plan lacks, a bad key, arrears):
+                // say so, instead of the call just vanishing.
+                AppLog.w(AppLog.VOICE, "voice call failed: " + FlashLoop.clip(why, 200));
+                restartMic();
+                Thread.sleep(800); // let the phone leave communication mode before speaking
+                say(engine, getString(R.string.voice_call_failed_spoken, callProblem));
+            }
             return true;
         } catch (VoiceCall.Unavailable e) {
             AppLog.w(AppLog.VOICE, "voice call unavailable: " + e.getMessage());
@@ -418,6 +431,21 @@ public class VoiceService extends Service implements Runnable {
                 Float.isNaN(score) ? "not checked" : String.format(java.util.Locale.ROOT, "%.2f", score),
                 ok ? "enrolled voice, waking" : "no enrolled voice, ignored", prints.size()));
         return ok;
+    }
+
+    /** Why the last voice call failed, in the user's words, or null. */
+    private volatile String callProblem;
+
+    /** The service's error in plain words where it is a known one; otherwise the message itself. */
+    private String callFailure(String raw) {
+        String s = raw.toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("model not exist") || s.contains("model_not_found") || s.contains("does not exist"))
+            return getString(R.string.call_failure_model);
+        if (s.contains("api-key") || s.contains("api key") || s.contains("invalidapikey") || s.contains("401"))
+            return getString(R.string.call_failure_key);
+        if (s.contains("arrearage") || s.contains("overdue") || s.contains("quota"))
+            return getString(R.string.call_failure_billing);
+        return FlashLoop.clip(raw, 80);
     }
 
     private float[] read() throws InterruptedException {

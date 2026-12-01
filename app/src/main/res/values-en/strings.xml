@@ -321,6 +321,11 @@
     <string name="copied_text">Copied the text (%1$d characters)</string>
     <string name="saved_text">Saved to %1$s</string>
     <string name="save_text_failed">Could not save: %1$s</string>
+    <string name="voice_call_failed_spoken">The call did not go through: %1$s</string>
+    <string name="voice_waiting_after_failure">Say \"%1$s\" to talk. Last call failed: %2$s</string>
+    <string name="call_failure_model">the voice call model does not exist, perhaps not in your plan; pick another one in Settings, Voice</string>
+    <string name="call_failure_key">the API key is invalid or does not match the service address</string>
+    <string name="call_failure_billing">the model service account is in arrears or out of quota</string>
     <string name="setup_task_model">No model is chosen to run tasks</string>
     <string name="setup_voice_model">Voice wake-up is on, but no voice call model is chosen</string>
     <string name="setup_sentence_model">The sentence recognizer for calls (78 MB) isn\'t downloaded</string>

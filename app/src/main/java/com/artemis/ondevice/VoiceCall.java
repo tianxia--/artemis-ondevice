@@ -129,6 +129,8 @@ final class VoiceCall implements RealtimeSocket.Listener {
 
     private volatile boolean ended;
     private volatile Exception closeError;
+    /** The last error the service sent (its message), to tell the user why a call failed. */
+    private volatile String serverError;
     private volatile boolean dropAudio;
     private volatile long playingUntil;
     private volatile long lastActivity;
@@ -215,6 +217,15 @@ final class VoiceCall implements RealtimeSocket.Listener {
     }
 
     /** Runs the call on the caller's thread until it ends. Throws Unavailable if it never started. */
+    /**
+     * Why the call failed, for the user, or null: the service's error message, or a connection
+     * closed before a single exchange.
+     */
+    String failure() {
+        if (serverError != null) return serverError;
+        return turns == 0 && closeError != null ? String.valueOf(closeError.getMessage()) : null;
+    }
+
     void run() throws Unavailable, InterruptedException {
         long limit = AppSettings.dailyTokenLimit(ctx);
         if (limit > 0 && UsageStore.todayTokens(ctx) >= limit) throw new Unavailable("daily token limit reached", null);
@@ -925,8 +936,13 @@ final class VoiceCall implements RealtimeSocket.Listener {
             if (type.startsWith("session.")) {
                 JSONObject session = e.optJSONObject("session");
                 extra = session == null ? "" : " turn_detection=" + session.opt("turn_detection");
-            } else if (type.equals("error")) {
+            } else if (type.equals("error") || type.isEmpty()) {
+                // An event without a type is not this protocol's: usually the service's own error
+                // format just before it closes the connection, so show it.
                 extra = " " + FlashLoop.clip(text, 300);
+                JSONObject err = e.optJSONObject("error");
+                String msg = err != null ? err.optString("message", err.optString("code")) : e.optString("message", e.optString("code"));
+                if (!msg.isEmpty()) serverError = msg;
             }
             AppLog.i(AppLog.CALL, "event " + type + extra);
         }

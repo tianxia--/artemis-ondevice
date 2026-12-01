@@ -325,6 +325,11 @@
     <string name="copied_text">已复制正文（%1$d 字）</string>
     <string name="saved_text">已保存到 %1$s</string>
     <string name="save_text_failed">保存失败：%1$s</string>
+    <string name="voice_call_failed_spoken">通话没接通：%1$s</string>
+    <string name="voice_waiting_after_failure">说「%1$s」开始对话。上次通话失败：%2$s</string>
+    <string name="call_failure_model">通话模型不存在，可能不在你的套餐里，请在设置的语音里换一个通话模型</string>
+    <string name="call_failure_key">API Key 无效，或者和服务地址不匹配</string>
+    <string name="call_failure_billing">模型服务账户欠费或额度用完了</string>
     <string name="setup_task_model">还没选执行任务的模型</string>
     <string name="setup_voice_model">语音唤醒已打开，但还没选语音通话模型</string>
     <string name="setup_sentence_model">通话用的句子识别模型（78 MB）还没下载</string>
