@@ -85,13 +85,24 @@ final class Gestures {
         }
     }
 
-    private static AccessibilityNodeInfo findInputNode(AccessibilityService s) {
+    /** Whether an editable field has the input focus (the keyboard types into it). */
+    static boolean hasFocusedInput(AccessibilityService s) {
+        return focusedInput(s) != null;
+    }
+
+    private static AccessibilityNodeInfo focusedInput(AccessibilityService s) {
         for (AccessibilityWindowInfo w : s.getWindows()) {
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null) continue;
             AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
             if (focused != null && focused.isEditable()) return focused;
         }
+        return null;
+    }
+
+    private static AccessibilityNodeInfo findInputNode(AccessibilityService s) {
+        AccessibilityNodeInfo focused = focusedInput(s);
+        if (focused != null) return focused;
         for (AccessibilityWindowInfo w : s.getWindows()) {
             AccessibilityNodeInfo found = firstEditable(w.getRoot(), 0);
             if (found != null) return found;

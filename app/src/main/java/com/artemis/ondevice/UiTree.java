@@ -40,18 +40,19 @@ final class UiTree {
         for (AccessibilityWindowInfo w : s.getWindows()) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             AccessibilityNodeInfo root = w.getRoot();
-            if (root != null) all.addAll(walk(root, 0, screen));
+            boolean keyboard = w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD;
+            if (root != null) all.addAll(walk(root, 0, screen, keyboard));
         }
         int dropped = Math.max(0, all.size() - max);
         return new Result(dropped > 0 ? new ArrayList<>(all.subList(dropped, all.size())) : all, dropped);
     }
 
-    private static List<Observation.Element> walk(AccessibilityNodeInfo n, int depth, Rect screen) {
+    private static List<Observation.Element> walk(AccessibilityNodeInfo n, int depth, Rect screen, boolean keyboard) {
         List<Observation.Element> mine = new ArrayList<>();
         if (n == null || depth > MAX_DEPTH || !n.isVisibleToUser()) return mine;
 
         List<List<Observation.Element>> kids = new ArrayList<>();
-        for (int i = 0; i < n.getChildCount(); i++) kids.add(walk(n.getChild(i), depth + 1, screen));
+        for (int i = 0; i < n.getChildCount(); i++) kids.add(walk(n.getChild(i), depth + 1, screen, keyboard));
         boolean childLabelled = false;
         for (List<Observation.Element> k : kids) childLabelled |= !k.isEmpty();
 
@@ -59,7 +60,7 @@ final class UiTree {
         n.getBoundsInScreen(r);
         if (r.intersect(screen) && r.width() > 1 && r.height() > 1) {
             String label = label(n, childLabelled);
-            if (label != null) mine.add(new Observation.Element(r.left, r.top, r.right, r.bottom, label));
+            if (label != null) mine.add(new Observation.Element(r.left, r.top, r.right, r.bottom, label, keyboard));
         }
         for (List<Observation.Element> k : kids) mine.addAll(k);
         return mine;

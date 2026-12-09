@@ -40,6 +40,8 @@ final class Sensitive {
             String s = a.optString("summary").trim();
             return s.isEmpty() ? describe(text, obs) : s;
         }
+        // A keyboard key ("Delete" is backspace) edits the text being typed; it commits nothing.
+        if (onKeyboard(obs, a)) return null;
         if (!text.isEmpty() && text.length() <= MAX_BUTTON_TEXT && COMMIT_WORDS.matcher(text).find()) {
             return describe(text, obs);
         }
@@ -49,6 +51,12 @@ final class Sensitive {
             return describe(text.isEmpty() ? "a switch" : text, obs);
         }
         return null;
+    }
+
+    private static boolean onKeyboard(Observation obs, JSONObject a) {
+        if (!a.has("index") || a.isNull("index")) return false;
+        int i = a.optInt("index", -1);
+        return i >= 0 && i < obs.elements.size() && obs.elements.get(i).keyboard;
     }
 
     static String targetLabel(Observation obs, JSONObject a) {

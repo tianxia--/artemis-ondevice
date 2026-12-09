@@ -32,8 +32,13 @@ final class Observation {
     static final class Element {
         final int left, top, right, bottom;
         final String label;
-        Element(int l, int t, int r, int b, String label) {
-            left = l; top = t; right = r; bottom = b; this.label = label;
+        /** On the keyboard's own window: a key or its toolbar, never an input field of the app. */
+        final boolean keyboard;
+        Element(int l, int t, int r, int b, String label, boolean keyboard) {
+            left = l; top = t; right = r; bottom = b; this.label = label; this.keyboard = keyboard;
+        }
+        boolean contains(Element o) {
+            return o.left >= left && o.top >= top && o.right <= right && o.bottom <= bottom;
         }
         int cx() { return (left + right) / 2; }
         int cy() { return (top + bottom) / 2; }

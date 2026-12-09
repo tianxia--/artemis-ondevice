@@ -123,9 +123,7 @@ final class FlashLoop {
     /** The user chose "allow for this task" on a confirmation. */
     private boolean allowAllCommits;
     private final Deque<String> history = new ArrayDeque<>();
-    private final Deque<String> recentStates = new ArrayDeque<>();
-    /** Small greyscale copies of the recent screens, alongside recentStates (null without a screenshot). */
-    private final Deque<byte[]> recentThumbs = new ArrayDeque<>();
+    private final Deque<RepeatState> recentStates = new ArrayDeque<>();
     /** Text collected with extract_text, in order; attached to the answer at the end. */
     private final StringBuilder extracted = new StringBuilder();
     private int extractParts;
@@ -680,7 +678,12 @@ final class FlashLoop {
                 + "in TASK MEMORY as completed count as done and need not be visible again (never go back to re-check them); "
                 + "the last part must be visible on the current screen. Put the requested information in `answer`, in "
                 + taskLanguage + ".\n"
-                + "- Call `finish(status=\"failed\", answer=...)` with the exact blocking reason if the task is impossible.";
+                + "- Call `finish(status=\"failed\", answer=...)` with the exact blocking reason if the task is impossible.\n"
+                + "- Sign-in walls: never sign in, create an account, or enter a password or verification code for the user. "
+                + "A sign-in prompt with Skip / Not now / 跳过 / 以后再说 may be dismissed once; if a sign-in screen comes back "
+                + "(after Skip, Back or reopening the app), or the app cannot be used without an account (e.g. \"no "
+                + "calendars synced\"), it is required: stop at once with `finish(status=\"failed\")` and say which app needs "
+                + "which account (e.g. \"日历需要先登录 Google 账号\"). Do not reopen the app or look for another way in.";
     }
 
     private String buildUserPrompt(Observation obs, int step, String notice) {
@@ -868,28 +871,25 @@ final class FlashLoop {
 
     /**
      * Records this step's (screen, actions) state and returns how often it occurs in the last
-     * {@link #REPEAT_WINDOW} steps. Digits are dropped so clocks, timers and shifting element
-     * indices do not make an otherwise identical state look new.
+     * {@link #REPEAT_WINDOW} steps: the same actions on a screen that is mostly the same. A loop
+     * rarely meets exactly the same screen again (a keyboard comes and goes, a field fills in),
+     * so screens sharing {@link #SAME_SCREEN} of their elements count as one. Digits are dropped
+     * so clocks, timers and shifting element indices do not make a state look new, and memory
+     * updates are left out: they change every turn without moving anything.
      */
     private int countRepeat(Observation obs, RunRecord.Step rec) {
-        StringBuilder s = new StringBuilder(obs.packageName).append('\n');
-        for (Observation.Element e : obs.elements) s.append(e.label).append('\n');
-        s.append("=>").append(TextUtils.join(";", rec.actions));
-        String state = s.toString().replaceAll("\\d", "");
+        Set<String> screen = new HashSet<>();
+        screen.add("app:" + obs.packageName);
+        for (Observation.Element e : obs.elements) screen.add(e.label.replaceAll("\\d", ""));
+        List<String> acts = new ArrayList<>();
+        for (String a : rec.actions) if (!a.startsWith(MEMORY_TOOL)) acts.add(a);
         // A book reader draws its text, so every page has the same element list: the screenshot tells pages apart.
         byte[] thumb = thumbnail(run.screenshot ? obs.jpeg : null);
+        RepeatState state = new RepeatState(screen, TextUtils.join(";", acts).replaceAll("\\d", ""), thumb);
         recentStates.addLast(state);
-        recentThumbs.addLast(thumb == null ? new byte[0] : thumb);
-        while (recentStates.size() > REPEAT_WINDOW) {
-            recentStates.removeFirst();
-            recentThumbs.removeFirst();
-        }
+        while (recentStates.size() > REPEAT_WINDOW) recentStates.removeFirst();
         int count = 0;
-        java.util.Iterator<byte[]> thumbs = recentThumbs.iterator();
-        for (String st : recentStates) {
-            byte[] t = thumbs.next();
-            if (st.equals(state) && sameScreen(thumb, t)) count++;
-        }
+        for (RepeatState st : recentStates) if (st.sameAs(state)) count++;
         return count;
     }
 
@@ -1271,6 +1271,37 @@ final class FlashLoop {
 
     private static String ending(String text) {
         return (text.length() > 60 ? text.substring(text.length() - 60) : text).replace('\n', ' ');
+    }
+
+    /** Share of elements two screens must have in common to count as the same screen. */
+    static final float SAME_SCREEN = 0.8f;
+
+    /** One step for the no-progress guard: the screen's element labels and what was done on it. */
+    static final class RepeatState {
+        final Set<String> screen;
+        final String actions;
+        /** The screenshot, small and grey; null without one. */
+        final byte[] thumb;
+
+        RepeatState(Set<String> screen, String actions, byte[] thumb) {
+            this.screen = screen;
+            this.actions = actions;
+            this.thumb = thumb;
+        }
+
+        /**
+         * The same actions on the same screen. Identical element lists can still be different
+         * pages (a book reader draws its text), so then the screenshots decide; lists that only
+         * mostly match (a keyboard came or went, a field filled in) count as the same screen.
+         */
+        boolean sameAs(RepeatState o) {
+            if (!actions.equals(o.actions)) return false;
+            if (screen.equals(o.screen)) return sameScreen(thumb, o.thumb);
+            int common = 0;
+            for (String s : screen) if (o.screen.contains(s)) common++;
+            int all = screen.size() + o.screen.size() - common;
+            return all == 0 || common >= SAME_SCREEN * all;
+        }
     }
 
     /** "update_memory 212, tap 64": how much of the output each tool call's arguments took (characters). */

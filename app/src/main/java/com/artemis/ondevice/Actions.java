@@ -50,10 +50,10 @@ final class Actions {
                     return "long_press(" + describe(obs, a) + ", " + ms + "ms) " + (ok ? "ok" : "FAILED: gesture cancelled");
                 }
                 case "type_text": {
-                    if (a.has("index")) {
-                        float[] p = target(obs, a);
-                        clear(s, p[0], p[1]);
-                        Gestures.tap(s, p[0], p[1], 3000);
+                    Observation.Element field = a.has("index") ? fieldToTap(s, obs, a) : null;
+                    if (field != null) {
+                        clear(s, field.cx(), field.cy());
+                        Gestures.tap(s, field.cx(), field.cy(), 3000);
                         settle(400);
                     }
                     String text = a.optString("text");
@@ -183,6 +183,29 @@ final class Actions {
                     clampY(obs, a.optInt("y") / 1000f * obs.screenH)};
         }
         throw new IllegalArgumentException("needs index or x,y");
+    }
+
+    /**
+     * What type_text taps before typing: the indexed input field; for a container, the input
+     * field inside it; nothing for a keyboard key (its toolbar opens Translate and takes the
+     * focus away) or when a field already has the focus. The text goes to the focused field.
+     */
+    private static Observation.Element fieldToTap(AgentAccessibilityService s, Observation obs, JSONObject a) {
+        int i = a.optInt("index", -1);
+        if (i < 0 || i >= obs.elements.size()) throw new IllegalArgumentException("index " + i + " is not in the current element list");
+        Observation.Element e = obs.elements.get(i);
+        if (editable(e)) return e;
+        if (e.keyboard) return null;
+        for (Observation.Element inner : obs.elements) {
+            if (!inner.keyboard && editable(inner) && e.contains(inner)) return inner;
+        }
+        return Gestures.hasFocusedInput(s) ? null : e;
+    }
+
+    /** Whether the element is an input field (UiTree flags it "editable"). */
+    private static boolean editable(Observation.Element e) {
+        int flags = e.label.lastIndexOf(" | ");
+        return flags >= 0 && e.label.substring(flags).contains("editable");
     }
 
     private static String describe(Observation obs, JSONObject a) {
