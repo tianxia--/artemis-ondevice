@@ -294,7 +294,7 @@ final class FloatingBubble implements RunState.Listener {
         if (reasoning == null) return "";
         String[] parts = reasoning.trim().split("[。！？!?\\n]|(?<=[a-z])\\.\\s");
         for (int i = parts.length - 1; i >= 0; i--) {
-            String s = parts[i].trim();
+            String s = parts[i].trim().replaceAll("[.。!！?？]+$", "");
             if (s.length() < 2) continue;
             // What follows the last "我" (I): "屏幕已打开，因此我先点击…" -> "先点击…".
             int me = s.lastIndexOf('我');

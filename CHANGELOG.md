@@ -10,6 +10,8 @@ All notable changes to this project are listed here. The format follows
 - Shortcuts for common jobs: an alarm or timer is set through the clock app in one step, a web search opens in the phone's search app (Bing when there is none), a new contact or calendar event opens with its fields filled in (then the agent taps Save), and a settings page opens directly (Wi-Fi, Bluetooth, display, sound, battery, storage, apps, location, date, language, accessibility, about phone, mobile network, airplane mode, developer options). On the emulator an alarm took 2 steps instead of 7 and a new contact 3 instead of 29.
 - A task stops at once with a plain reason when the phone is locked with a PIN or password, or when the screen cannot be seen at all (the accessibility service looks on but has stopped working, common after an update), instead of spending steps on an empty screen.
 
+- Unit tests for the plain logic (the status line taken from the model's reasoning, the no-progress guard, the voiceprint windows, which taps ask for confirmation), run in CI with `./gradlew testDebugUnitTest`.
+
 ### Changed
 - Settings groups have colored icon tiles.
 - A brighter look: a light blue background, rounder cards, a stronger blue, round buttons, and colored tiles for the suggested tasks. Home opens with what the app is for in one line; the model name and token and cost figures are no longer on Home or in the recent tasks. Task details lead with the result; the model, metrics, timing chart, tool calls and per-step timings are under Developer info.
@@ -33,6 +35,7 @@ All notable changes to this project are listed here. The format follows
 - The screen stays on while a task runs; the agent's gestures do not count as activity, so the screen timeout used to turn it off mid-task.
 
 ### Fixed
+- The status pill kept the full stop at the end of an English step ("Tap Save to keep the contact.").
 - Opening an app by a near name ("番茄阅读" for 番茄小说) failed and the agent swiped through home-screen pages looking for it. The closest installed name is now used when one app clearly matches, the failure names the closest installed apps otherwise, and the agent is told the nearest names before its first step.
 - Turning pages in a book reader stopped the task as "the same action on the same screen repeated": the reader draws its text, so every page had the same element list. A repeat now also needs the screenshot to be unchanged (under 1% of a small greyscale copy, status bar left out).
 - A voice call the service rejected (a model the plan lacks, a bad key, arrears) just vanished after a second. The reason is now said and kept in the voice notification until a call works, in plain words where it is a known one ("the voice call model does not exist, perhaps not in your plan"), and the service's error is logged.

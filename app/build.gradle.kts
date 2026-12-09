@@ -43,6 +43,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Local unit tests cover plain logic; Android calls in it return defaults instead of throwing.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -53,4 +55,8 @@ dependencies {
     // Offline wake word, speech recognition and speech synthesis (VoiceService).
     // Fetched with scripts/fetch-voice.sh together with the models in assets/voice/.
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
+
+    // Tests only (./gradlew testDebugUnitTest); the platform's org.json is a stub off the phone.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
