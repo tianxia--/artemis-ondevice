@@ -51,6 +51,7 @@
     <string name="stopped_by_you">Stopped by you.</string>
     <string name="stopped_no_progress">Stopped automatically, no progress: the same action on the same screen repeated %2$d times in the last %1$d steps.</string>
     <string name="stopped_failures">Stopped automatically: actions failed %1$d steps in a row.</string>
+    <string name="stopped_unconfirmed">Stopped: nobody confirmed in time, so this was not done: %1$s</string>
     <string name="channel_running">Task running</string>
     <string name="channel_done">Task finished</string>
     <string name="error_no_model">No model selected. Add a model service in Settings.</string>

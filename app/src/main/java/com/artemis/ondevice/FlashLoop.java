@@ -124,6 +124,8 @@ final class FlashLoop {
     private boolean allowAllCommits;
     private final Deque<String> history = new ArrayDeque<>();
     private final Deque<RepeatState> recentStates = new ArrayDeque<>();
+    /** What the user was asked to confirm and did not answer in time: the run ends. */
+    private String unconfirmed;
     /** Text collected with extract_text, in order; attached to the answer at the end. */
     private final StringBuilder extracted = new StringBuilder();
     private int extractParts;
@@ -337,6 +339,12 @@ final class FlashLoop {
 
                 remember(rec);
                 if (finished) break;
+                if (unconfirmed != null) {
+                    AppLog.w(AppLog.AGENT, "confirmation unanswered; stopping");
+                    status = RunRecord.FAILED;
+                    answer = ctx.getString(R.string.stopped_unconfirmed, unconfirmed);
+                    break;
+                }
                 int repeats = countRepeat(obs, rec);
                 if (repeats >= REPEAT_STOP) {
                     AppLog.w(AppLog.AGENT, "no progress: same screen+action " + repeats + "x; stopping");
@@ -355,8 +363,7 @@ final class FlashLoop {
                 if (failStreak == FAIL_WARN && nudge == null) nudge = FAIL_WARNING;
                 boolean declined = false, acted = false;
                 for (String a : rec.actions) {
-                    if (a.contains("SKIPPED: the user declined") || a.contains("did not answer the confirmation")
-                            || a.contains("never pays")) declined = true;
+                    if (a.contains("SKIPPED: the user declined") || a.contains("never pays")) declined = true;
                     if (!a.startsWith(MEMORY_TOOL)) acted = true;
                 }
                 if (declined) nudge = DECLINED_NOTICE;
@@ -432,8 +439,12 @@ final class FlashLoop {
             allowAllCommits = true;
             return null;
         }
-        return call.name + " SKIPPED: the user " + (pick == 2 ? "declined" : "did not answer the confirmation for")
-                + " " + what + ". Do not do it, retry it or reach the same result another way; record it in "
+        if (pick != 2 && !stop.stopped()) {
+            // Nobody is looking at the phone: going on would only pile up more questions.
+            unconfirmed = what;
+            return call.name + " SKIPPED: nobody answered the confirmation for " + what + "; the task ends here.";
+        }
+        return call.name + " SKIPPED: the user declined " + what + ". Do not do it, retry it or reach the same result another way; record it in "
                 + "update_memory `completed` as not done (declined by the user), not in `dead_ends`; go on with the "
                 + "other parts, and say so in the answer.";
     }
@@ -660,10 +671,14 @@ final class FlashLoop {
                 + "language, synonyms and other paths. Translate the objective's terms into that language before searching "
                 + "or looking for a menu item (e.g. 定时开关机 is 'Scheduled power on/off' on an English screen, and stays "
                 + "定时开关机 on a Chinese one). Answer the user in " + taskLanguage + ".\n"
-                + "8. Before a tap that sends, posts, calls, pays, buys, deletes, invites or changes an account or system "
-                + "setting, set `commits: true` and a `summary` of what will happen, in " + taskLanguage + " (e.g. "
-                + "\"Send 'see you tomorrow' to Alex\" for an English objective). The user is asked to confirm; if they "
-                + "decline, do not do it.\n"
+                + "8. Set `commits: true` and a `summary` of what will happen, in " + taskLanguage + " (e.g. \"Send 'see you "
+                + "tomorrow' to Alex\" for an English objective), before a tap that: reaches other people (sends, posts, "
+                + "shares, calls, invites); spends or moves money; deletes, erases, uninstalls, resets or cannot be undone; "
+                + "changes security or privacy (passwords, lock screen, permissions, accounts, location, sync); or does "
+                + "something the objective did not ask for. The user is asked to confirm; if they decline, do not do it. "
+                + "Do not set it for what the objective explicitly asks that only affects the user and can be undone: "
+                + "turning a setting on or off (dark mode, brightness, Wi-Fi, Bluetooth, volume, Do Not Disturb), saving "
+                + "the user's own item (a contact, alarm, event, note), opening, searching or playing.\n"
                 + "9. When you genuinely cannot tell what the user wants (two contacts with the same name, which account, "
                 + "a choice the objective leaves open), call `ask_user` alone in a turn with a short question and 2-4 "
                 + "options, in " + taskLanguage + ". Do not ask about things the screen can answer.\n"
@@ -1407,8 +1422,9 @@ final class FlashLoop {
     }
 
     private static JSONObject commits() throws Exception {
-        return prop("boolean", "True when this action sends, posts, calls, pays, buys, deletes, invites or changes "
-                + "an account or system setting. The user is asked first. Leave it out otherwise.");
+        return prop("boolean", "True when this action reaches other people (sends, posts, calls, invites), spends "
+                + "money, deletes or cannot be undone, changes security or privacy, or was not asked for. The user is "
+                + "asked first. Leave it out for a reversible setting or the user's own item the objective asked for.");
     }
 
     private static JSONObject summary() throws Exception {

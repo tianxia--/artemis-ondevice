@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /**
  * Decides whether an action needs the user's go-ahead: taps (and long presses) that send, call,
- * pay, buy, delete, post, invite or change a setting. The model flags them itself ({@code commits}
+ * pay, buy, delete, post, invite or weaken security. The model flags them itself ({@code commits}
  * plus a {@code summary}); as a backstop the target's own text is checked, so a forgotten flag
  * does not let a Send button through.
  */
@@ -20,6 +20,11 @@ final class Sensitive {
                     + "|发送|拨打|呼叫|视频通话|语音通话|支付|付款|转账|购买|下单|结算|删除|移除|发布|分享|邀请|提交"
                     + "|拉黑|卸载|恢复出厂|清空|按住.{0,2}说话|hold to (talk|record)");
     private static final int MAX_BUTTON_TEXT = 30;
+    /** Settings switches about security or privacy: still confirmed when the model did not flag them. */
+    private static final Pattern SECURITY_SETTINGS = Pattern.compile(
+            "(?i)lock|password|passcode|\\bpin\\b|fingerprint|face|security|permission|location|account|sync|backup"
+                    + "|developer|debugging|unknown (apps|sources)|install|device admin|accessibility|encrypt|find my"
+                    + "|锁屏|密码|指纹|人脸|面容|安全|权限|位置|定位|账号|帐号|同步|备份|开发者|调试|未知来源|安装|设备管理|无障碍|加密|查找");
     private static final Pattern QUOTED = Pattern.compile("(?:Text|Desc): '([^']*)'");
 
     private Sensitive() {}
@@ -45,9 +50,11 @@ final class Sensitive {
         if (!text.isEmpty() && text.length() <= MAX_BUTTON_TEXT && COMMIT_WORDS.matcher(text).find()) {
             return describe(text, obs);
         }
-        // Switches and checkboxes in a settings app change the phone's settings.
+        // Switches in a settings app that weaken security or privacy. Others (dark mode, Wi-Fi,
+        // brightness) are the user's own and easy to undo: asking for them only got in the way.
         boolean toggle = label.contains("checkable") || label.contains("unchecked") || label.contains("checked");
-        if (toggle && obs.packageName.toLowerCase(java.util.Locale.ROOT).contains("settings")) {
+        if (toggle && obs.packageName.toLowerCase(java.util.Locale.ROOT).contains("settings")
+                && SECURITY_SETTINGS.matcher(text).find()) {
             return describe(text.isEmpty() ? "a switch" : text, obs);
         }
         return null;
