@@ -278,7 +278,10 @@ public class AgentService extends Service implements RunState.Listener {
      */
     private void returnToApp(RunRecord r) {
         if (RunRecord.STOPPED.equals(r.status)) return;
-        Context from = AgentAccessibilityService.get();
+        // The status bar shows the result where the user is; no need to take them away from it.
+        AgentAccessibilityService a11y = AgentAccessibilityService.get();
+        if (a11y != null && a11y.bubble() != null) return;
+        Context from = a11y;
         if (from == null) from = this;
         try {
             from.startActivity(new Intent(from, RunDetailActivity.class)

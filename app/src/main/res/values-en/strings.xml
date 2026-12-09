@@ -57,9 +57,7 @@
     <string name="error_no_model">No model selected. Add a model service in Settings.</string>
 
     <!-- Bubble -->
-    <string name="bubble_idle_hint">Tap \"New task\" to enter what to do; while it runs you can check progress or stop it here.</string>
     <string name="bubble_first_step">Reading the screen…</string>
-    <string name="bubble_meta">%1$s · %2$d steps · %3$s tokens</string>
 
     <!-- Run detail -->
     <string name="detail_title">Task details</string>
@@ -105,8 +103,8 @@
     <string name="max_steps_hint">Default 50; 0 means no limit. You can stop a run at any time</string>
     <string name="setting_screenshot">Send screenshots</string>
     <string name="setting_screenshot_hint">When off, only the UI element list is sent (for models without image input)</string>
-    <string name="setting_bubble">Floating bubble</string>
-    <string name="setting_bubble_hint">Shows progress on any screen, stops tasks and starts new ones</string>
+    <string name="setting_bubble">Task status bar</string>
+    <string name="setting_bubble_hint">While a task runs, shows at the top what it is doing, with a Stop button</string>
     <string name="perm_a11y">Accessibility service</string>
     <string name="perm_on">On</string>
     <string name="perm_off">Off</string>
@@ -465,4 +463,12 @@
     <string name="usage_cost_short">Cost</string>
     <string name="state_enabled">on</string>
     <string name="state_disabled">off</string>
+    <string name="pill_starting">Looking at the screen…</string>
+    <string name="pill_waiting_confirm">Waiting for you to confirm</string>
+    <string name="pill_waiting_answer">Waiting for your answer</string>
+    <string name="pill_paused">Paused</string>
+    <string name="pill_step">Step %d</string>
+    <string name="pill_details">Details</string>
+    <string name="pill_stop">Stop</string>
+    <string name="pill_close">Close</string>
 </resources>

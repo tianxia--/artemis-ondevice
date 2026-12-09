@@ -59,9 +59,7 @@
     <string name="error_no_model">还没有选择模型。请在设置中添加模型服务。</string>
 
     <!-- Bubble -->
-    <string name="bubble_idle_hint">点「新任务」输入要做的事；执行时可以随时在这里查看进度或停止。</string>
     <string name="bubble_first_step">正在读取屏幕…</string>
-    <string name="bubble_meta">%1$s · %2$d 步 · %3$s tokens</string>
 
     <!-- Run detail -->
     <string name="detail_title">任务详情</string>
@@ -107,8 +105,8 @@
     <string name="max_steps_hint">默认 50 步，0 表示不限；执行中可以随时停止</string>
     <string name="setting_screenshot">发送截图</string>
     <string name="setting_screenshot_hint">关闭后只发送界面元素列表（模型不支持图片时使用）</string>
-    <string name="setting_bubble">悬浮球</string>
-    <string name="setting_bubble_hint">在任意界面显示进度、停止任务、发起新任务</string>
+    <string name="setting_bubble">任务状态条</string>
+    <string name="setting_bubble_hint">执行任务时在屏幕顶部显示在做什么，随时可以停止</string>
     <string name="perm_a11y">无障碍服务</string>
     <string name="perm_on">已开启</string>
     <string name="perm_off">未开启</string>
@@ -469,4 +467,12 @@
     <string name="usage_cost_short">花费</string>
     <string name="state_enabled">已开启</string>
     <string name="state_disabled">未开启</string>
+    <string name="pill_starting">正在看屏幕…</string>
+    <string name="pill_waiting_confirm">等你确认</string>
+    <string name="pill_waiting_answer">等你回答</string>
+    <string name="pill_paused">已暂停</string>
+    <string name="pill_step">第 %d 步</string>
+    <string name="pill_details">查看详情</string>
+    <string name="pill_stop">停止</string>
+    <string name="pill_close">关闭</string>
 </resources>

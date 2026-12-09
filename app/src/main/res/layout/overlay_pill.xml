@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The task status pill at the top of the screen, shown only while a task runs and briefly after. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pill"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/task_pill_bg"
+    android:elevation="8dp"
+    android:gravity="center_vertical"
+    android:minHeight="44dp"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="6dp">
+
+    <FrameLayout
+        android:layout_width="28dp"
+        android:layout_height="28dp">
+
+        <ProgressBar
+            android:id="@+id/pill_spinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/pill_accent" />
+
+        <ImageView
+            android:id="@+id/pill_icon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_spark"
+            app:tint="@color/pill_accent"
+            xmlns:app="http://schemas.android.com/apk/res-auto" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/pill_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/pill_text"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/pill_step"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:maxLines="1"
+        android:textColor="@color/pill_text_dim"
+        android:textSize="12sp" />
+
+    <ImageView
+        android:id="@+id/pill_stop"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/task_pill_stop_bg"
+        android:contentDescription="@string/pill_stop"
+        android:padding="8dp"
+        android:src="@drawable/ic_stop"
+        app:tint="@color/pill_text"
+        xmlns:app="http://schemas.android.com/apk/res-auto" />
+</LinearLayout>

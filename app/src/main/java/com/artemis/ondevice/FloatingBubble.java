@@ -5,49 +5,60 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Floating entry point drawn by the accessibility service (TYPE_ACCESSIBILITY_OVERLAY, so no
- * "draw over other apps" permission). A draggable bubble shows the live run (step, phase);
- * tapping it opens a small panel: Stop / details while running, the last result and
- * New task / Run again when idle.
+ * The task status pill at the top of the screen, drawn by the accessibility service
+ * (TYPE_ACCESSIBILITY_OVERLAY, so no "draw over other apps" permission). It shows only while a
+ * task runs, saying in one line what the agent is doing, with a Stop button; for a few seconds
+ * after the end it shows the result. Tapping it opens a card with the last steps in plain words;
+ * that does not pause the task. When idle nothing is on screen.
  *
- * It never gets in the agent's way: it is hidden while a screenshot is taken and made
- * touch-transparent while gestures are dispatched. All view work happens on the main thread.
+ * It never gets in the agent's way: it is hidden while a screenshot is taken, and moves to the
+ * bottom of the screen when the agent taps where it is. All view work happens on the main thread.
  */
 final class FloatingBubble implements RunState.Listener {
 
     private static final long TICK_MS = 1000L;
+    /** How long the result stays after a task ends (the card with the whole answer). */
+    private static final long RESULT_MS = 10_000L;
+    private static final int CARD_STEPS = 4;
 
     private final AgentAccessibilityService service;
     private final WindowManager wm;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final View bubble;
-    private final View panel;
-    private final WindowManager.LayoutParams bubbleLp;
-    private final WindowManager.LayoutParams panelLp;
-    private boolean panelShown;
+    private final View pill;
+    private final View card;
+    private final WindowManager.LayoutParams pillLp;
+    private final WindowManager.LayoutParams cardLp;
+    private boolean cardShown;
     private boolean suppressed;
+    private boolean atBottom;
+    /** Until when the finished run's result stays on screen (uptime ms); 0 when none. */
+    private long resultUntil;
+    private String shownRunId;
     private volatile boolean attached;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             render();
-            if (RunState.isRunning()) main.postDelayed(this, TICK_MS);
+            if (RunState.isRunning() || resultUntil > 0) main.postDelayed(this, TICK_MS);
         }
     };
 
@@ -56,87 +67,92 @@ final class FloatingBubble implements RunState.Listener {
         this.wm = service.getSystemService(WindowManager.class);
         Context themed = new android.view.ContextThemeWrapper(service, R.style.Theme_Artemis);
         LayoutInflater inflater = LayoutInflater.from(themed);
-        bubble = inflater.inflate(R.layout.overlay_bubble, null);
-        panel = inflater.inflate(R.layout.overlay_panel, null);
+        pill = inflater.inflate(R.layout.overlay_pill, null);
+        card = inflater.inflate(R.layout.overlay_pill_card, null);
 
-        bubbleLp = overlayParams();
-        // An inflated root without a parent loses its layout size; give the window the bubble's size.
-        bubbleLp.width = dp(60);
-        bubbleLp.height = dp(60);
-        bubbleLp.gravity = Gravity.TOP | Gravity.START;
         Rect screen = wm.getMaximumWindowMetrics().getBounds();
-        bubbleLp.x = screen.width() - dp(68);
-        bubbleLp.y = screen.height() / 3;
+        int maxWidth = Math.min(screen.width() - dp(32), dp(420));
+        ((TextView) pill.findViewById(R.id.pill_text)).setMaxWidth(maxWidth - dp(110));
 
-        panelLp = overlayParams();
-        panelLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        panelLp.width = Math.min(screen.width() - dp(32), dp(360));
-        panelLp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        pillLp = overlayParams();
+        pillLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        cardLp = overlayParams();
+        cardLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        cardLp.width = maxWidth;
+        placeAtTop(true);
 
-        wireBubble();
-        wirePanel();
+        wirePill();
+        wireCard();
     }
 
     private static WindowManager.LayoutParams overlayParams() {
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+        return new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        return lp;
     }
 
     // ------------------------------------------------------------------ lifecycle (main thread)
 
     void show() {
         if (attached) return;
-        wm.addView(bubble, bubbleLp);
+        pill.setVisibility(View.GONE);
+        wm.addView(pill, pillLp);
         attached = true;
         RunState.subscribe(this);
+        render();
     }
 
     void remove() {
         if (!attached) return;
         RunState.unsubscribe(this);
         main.removeCallbacks(tick);
-        hidePanel();
-        wm.removeView(bubble);
+        hideCard();
+        wm.removeView(pill);
         attached = false;
     }
 
     @Override
     public void onRunChanged() {
+        RunRecord r = RunState.current();
+        // A run that just ended: keep its result up for a moment.
+        if (r != null && !r.isRunning() && r.id.equals(shownRunId) && resultUntil == 0) {
+            resultUntil = android.os.SystemClock.uptimeMillis() + RESULT_MS;
+            shownRunId = null; // the result is shown once
+            if (!suppressed && !RunRecord.STOPPED.equals(r.status)) main.post(this::showCard);
+        }
+        if (r != null && r.isRunning() && !r.id.equals(shownRunId)) {
+            shownRunId = r.id;
+            resultUntil = 0;
+            placeAtTop(true);
+        }
         render();
         main.removeCallbacks(tick);
-        if (RunState.isRunning()) main.postDelayed(tick, TICK_MS);
+        if (RunState.isRunning() || resultUntil > 0) main.postDelayed(tick, TICK_MS);
     }
 
     /** Hidden while one of our own screens is in front. Main thread (accessibility events). */
     void setSuppressed(boolean value) {
         if (suppressed == value || !attached) return;
         suppressed = value;
-        if (value) hidePanel();
-        bubble.setVisibility(value ? View.GONE : View.VISIBLE);
+        render();
     }
 
     // ------------------------------------------------------------------ loop thread hooks
 
     /**
-     * Makes bubble and panel fully transparent and waits a frame so the next screenshot does not
-     * include them. Alpha, not visibility: the bubble stays tappable, so a tap meant for it never
-     * falls through to the app being automated.
+     * Makes the pill and card fully transparent and waits a frame so the next screenshot does
+     * not include them. Alpha, not visibility: a tap meant for the pill never falls through to
+     * the app being automated.
      */
     void hideForCapture() {
         if (!attached) return;
         final CountDownLatch done = new CountDownLatch(1);
-        main.post(new Runnable() {
-            @Override public void run() {
-                bubble.setAlpha(0f);
-                panel.setAlpha(0f);
-                bubble.postOnAnimation(new Runnable() {
-                    @Override public void run() { done.countDown(); }
-                });
-            }
+        main.post(() -> {
+            pill.setAlpha(0f);
+            card.setAlpha(0f);
+            pill.postOnAnimation(done::countDown);
         });
         try {
             done.await(200, TimeUnit.MILLISECONDS);
@@ -147,51 +163,32 @@ final class FloatingBubble implements RunState.Listener {
     }
 
     void showAfterCapture() {
-        main.post(new Runnable() {
-            @Override public void run() {
-                bubble.setAlpha(1f);
-                panel.setAlpha(1f);
-            }
+        main.post(() -> {
+            pill.setAlpha(1f);
+            card.setAlpha(1f);
         });
     }
 
     /**
-     * Before a gesture at screen point (x, y): closes the panel if the point is under it, and
-     * moves the bubble out of the way if the point is under it, so the gesture reaches the app.
-     * Called from the loop thread; waits until the windows have moved.
+     * Before a gesture at screen point (x, y): closes the card if the point is under it, and moves
+     * the pill to the other end of the screen if the point is under it, so the gesture reaches the
+     * app. Called from the loop thread; waits until the windows have moved.
      */
     void clearPoint(final float x, final float y) {
         if (!attached) return;
         final CountDownLatch done = new CountDownLatch(1);
-        main.post(new Runnable() {
-            @Override public void run() {
-                boolean changed = false;
-                int pad = dp(12);
-                if (panelShown) {
-                    int[] at = new int[2];
-                    panel.getLocationOnScreen(at);
-                    if (x >= at[0] - pad && x <= at[0] + panel.getWidth() + pad
-                            && y >= at[1] - pad && y <= at[1] + panel.getHeight() + pad) {
-                        hidePanel();
-                        changed = true;
-                    }
-                }
-                if (bubble.getVisibility() == View.VISIBLE
-                        && x >= bubbleLp.x - pad && x <= bubbleLp.x + bubbleLp.width + pad
-                        && y >= bubbleLp.y - pad && y <= bubbleLp.y + bubbleLp.height + pad) {
-                    Rect screen = wm.getMaximumWindowMetrics().getBounds();
-                    bubbleLp.y = y < screen.height() / 2f ? screen.height() * 3 / 4 : screen.height() / 4;
-                    wm.updateViewLayout(bubble, bubbleLp);
-                    changed = true;
-                }
-                if (changed) {
-                    bubble.postOnAnimation(new Runnable() {
-                        @Override public void run() { done.countDown(); }
-                    });
-                } else {
-                    done.countDown();
-                }
+        main.post(() -> {
+            boolean changed = false;
+            if (cardShown && under(card, x, y)) {
+                hideCard();
+                changed = true;
             }
+            if (pill.getVisibility() == View.VISIBLE && under(pill, x, y)) {
+                placeAtTop(atBottom);
+                changed = true;
+            }
+            if (changed) pill.postOnAnimation(done::countDown);
+            else done.countDown();
         });
         try {
             done.await(200, TimeUnit.MILLISECONDS);
@@ -200,188 +197,200 @@ final class FloatingBubble implements RunState.Listener {
         }
     }
 
-    // ------------------------------------------------------------------ bubble
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void wireBubble() {
-        final int slop = dp(6);
-        bubble.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY;
-            int startX, startY;
-            boolean dragging;
-
-            @Override public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downX = e.getRawX();
-                        downY = e.getRawY();
-                        startX = bubbleLp.x;
-                        startY = bubbleLp.y;
-                        dragging = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                        if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
-                        if (dragging) {
-                            bubbleLp.x = startX + (int) dx;
-                            bubbleLp.y = startY + (int) dy;
-                            wm.updateViewLayout(bubble, bubbleLp);
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (dragging) snapToEdge();
-                        else togglePanel();
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-        });
+    private boolean under(View v, float x, float y) {
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        int pad = dp(12);
+        return x >= at[0] - pad && x <= at[0] + v.getWidth() + pad && y >= at[1] - pad && y <= at[1] + v.getHeight() + pad;
     }
 
-    private void snapToEdge() {
-        Rect screen = wm.getMaximumWindowMetrics().getBounds();
-        int w = bubble.getWidth();
-        bubbleLp.x = bubbleLp.x + w / 2 < screen.width() / 2 ? dp(4) : screen.width() - w - dp(4);
-        bubbleLp.y = Math.max(dp(48), Math.min(screen.height() - bubble.getHeight() - dp(48), bubbleLp.y));
-        wm.updateViewLayout(bubble, bubbleLp);
+    /** Just below the status bar, or above the navigation bar. */
+    private void placeAtTop(boolean top) {
+        atBottom = !top;
+        int edge = top ? statusBarHeight() + dp(6) : dp(72);
+        pillLp.gravity = (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
+        pillLp.y = edge;
+        cardLp.gravity = pillLp.gravity;
+        cardLp.y = edge + dp(52);
+        if (attached) wm.updateViewLayout(pill, pillLp);
+        if (cardShown) wm.updateViewLayout(card, cardLp);
+    }
+
+    private int statusBarHeight() {
+        int id = service.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? service.getResources().getDimensionPixelSize(id) : dp(28);
+    }
+
+    // ------------------------------------------------------------------ pill
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void wirePill() {
+        pill.setOnClickListener(v -> {
+            RunRecord r = RunState.current();
+            if (r != null && !r.isRunning()) openDetails(r);
+            else if (cardShown) hideCard();
+            else showCard();
+        });
+        pill.findViewById(R.id.pill_stop).setOnClickListener(v -> AgentService.stop(service));
     }
 
     private void render() {
+        if (!attached) return;
         RunRecord r = RunState.current();
         boolean running = r != null && r.isRunning();
-        ProgressBar ring = bubble.findViewById(R.id.bubble_ring);
-        TextView step = bubble.findViewById(R.id.bubble_step);
-        ImageView icon = bubble.findViewById(R.id.bubble_icon);
-        View core = bubble.findViewById(R.id.bubble_core);
-
-        ring.setVisibility(running ? View.VISIBLE : View.GONE);
-        step.setVisibility(running ? View.VISIBLE : View.GONE);
-        icon.setVisibility(running ? View.GONE : View.VISIBLE);
-        int color = r == null || running ? service.getColor(R.color.brand) : Format.statusColor(service, r.status);
-        ((GradientDrawable) core.getBackground().mutate()).setColor(color);
-        if (running) {
-            step.setText(String.valueOf(r.steps.size() + 1));
-        } else if (r != null && !r.isRunning()) {
-            icon.setImageResource(RunRecord.COMPLETED.equals(r.status) ? R.drawable.ic_check
-                    : RunRecord.STOPPED.equals(r.status) ? R.drawable.ic_stop : R.drawable.ic_error);
-        } else {
-            icon.setImageResource(R.drawable.ic_spark);
-        }
-        if (panelShown) renderPanel(r);
-    }
-
-    // ------------------------------------------------------------------ panel
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void wirePanel() {
-        panel.setOnTouchListener(new View.OnTouchListener() {
-            @Override public boolean onTouch(View v, MotionEvent e) {
-                // Tapping outside closes the panel, but not during a run: the agent's own gestures
-                // also arrive as outside touches (gestures under the panel close it via clearPoint).
-                if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE && !RunState.isRunning()) {
-                    hidePanel();
-                    return true;
-                }
-                return false;
-            }
-        });
-        panel.findViewById(R.id.panel_close).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { hidePanel(); }
-        });
-        panel.findViewById(R.id.panel_stop).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { AgentService.stop(service); }
-        });
-        panel.findViewById(R.id.panel_details).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                RunRecord r = RunState.current();
-                if (r != null) {
-                    hidePanel();
-                    service.startActivity(new Intent(service, RunDetailActivity.class)
-                            .putExtra(RunDetailActivity.EXTRA_RUN_ID, r.id)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
-                }
-            }
-        });
-        panel.findViewById(R.id.panel_new).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                hidePanel();
-                service.startActivity(new Intent(service, MainActivity.class)
-                        .putExtra(MainActivity.EXTRA_FOCUS_TASK, true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            }
-        });
-        panel.findViewById(R.id.panel_rerun).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                RunRecord r = RunState.current();
-                if (r != null && !RunState.isRunning()) {
-                    hidePanel();
-                    AgentService.start(service, r.task);
-                }
-            }
-        });
-    }
-
-    private void togglePanel() {
-        if (panelShown) hidePanel();
-        else showPanel();
-    }
-
-    private void showPanel() {
-        Rect screen = wm.getMaximumWindowMetrics().getBounds();
-        int bubbleBottom = bubbleLp.y + bubble.getHeight();
-        panelLp.y = bubbleBottom + dp(8) + dp(240) < screen.height()
-                ? bubbleBottom + dp(8) : Math.max(dp(48), bubbleLp.y - dp(248));
-        renderPanel(RunState.current());
-        panel.setVisibility(View.VISIBLE);
-        wm.addView(panel, panelLp);
-        panelShown = true;
-        RunState.setHold(RunState.Hold.PANEL, true);
-    }
-
-    private void hidePanel() {
-        if (!panelShown) return;
-        wm.removeView(panel);
-        panelShown = false;
-        RunState.setHold(RunState.Hold.PANEL, false);
-    }
-
-    private void renderPanel(RunRecord r) {
-        TextView title = panel.findViewById(R.id.panel_title);
-        TextView status = panel.findViewById(R.id.panel_status);
-        TextView body = panel.findViewById(R.id.panel_body);
-        TextView meta = panel.findViewById(R.id.panel_meta);
-        boolean running = r != null && r.isRunning();
-        panel.findViewById(R.id.panel_stop).setVisibility(running ? View.VISIBLE : View.GONE);
-        panel.findViewById(R.id.panel_details).setVisibility(r != null ? View.VISIBLE : View.GONE);
-        panel.findViewById(R.id.panel_new).setVisibility(running ? View.GONE : View.VISIBLE);
-        panel.findViewById(R.id.panel_rerun).setVisibility(!running && r != null ? View.VISIBLE : View.GONE);
-
-        if (r == null) {
-            title.setText(R.string.app_name);
-            status.setText(R.string.phase_idle);
-            status.setTextColor(service.getColor(R.color.neutral));
-            body.setText(R.string.bubble_idle_hint);
-            meta.setText("");
+        if (resultUntil > 0 && android.os.SystemClock.uptimeMillis() > resultUntil) resultUntil = 0;
+        boolean visible = !suppressed && r != null && (running || resultUntil > 0);
+        pill.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) {
+            hideCard();
             return;
         }
-        title.setText(r.task);
-        status.setTextColor(Format.statusColor(service, r.status));
+        ProgressBar spinner = pill.findViewById(R.id.pill_spinner);
+        ImageView icon = pill.findViewById(R.id.pill_icon);
+        TextView text = pill.findViewById(R.id.pill_text);
+        TextView step = pill.findViewById(R.id.pill_step);
+        View stop = pill.findViewById(R.id.pill_stop);
         if (running) {
-            status.setText(RunState.paused() ? service.getString(R.string.status_paused, r.steps.size() + 1)
-                    : service.getString(R.string.status_progress, r.steps.size() + 1,
-                            Format.phase(service, RunState.phase())));
-            RunRecord.Step last = r.lastStep();
-            body.setText(last == null ? service.getString(R.string.bubble_first_step)
-                    : last.actions.isEmpty() ? FlashLoop.clip(last.reasoning, 160)
-                    : android.text.TextUtils.join("\n", last.actions));
+            boolean waiting = RunState.phase() == RunState.Phase.WAITING_USER;
+            spinner.setVisibility(waiting ? View.GONE : View.VISIBLE);
+            icon.setVisibility(waiting ? View.VISIBLE : View.GONE);
+            icon.setImageResource(R.drawable.ic_spark);
+            icon.setColorFilter(service.getColor(R.color.pill_accent));
+            text.setText(currentLine(r, waiting));
+            step.setVisibility(View.VISIBLE);
+            step.setText(service.getString(R.string.pill_step, r.steps.size() + 1));
+            stop.setVisibility(View.VISIBLE);
         } else {
-            status.setText(Format.status(service, r.status));
-            body.setText(r.answer.isEmpty() ? service.getString(R.string.no_answer) : r.answer);
+            boolean ok = RunRecord.COMPLETED.equals(r.status);
+            spinner.setVisibility(View.GONE);
+            icon.setVisibility(View.VISIBLE);
+            icon.setImageResource(ok ? R.drawable.ic_check : RunRecord.STOPPED.equals(r.status) ? R.drawable.ic_stop : R.drawable.ic_error);
+            icon.setColorFilter(service.getColor(ok ? R.color.pill_success : R.color.pill_danger));
+            String answer = r.answer == null ? "" : r.answer.trim();
+            text.setText(answer.isEmpty() ? Format.status(service, r.status) : firstLine(answer));
+            step.setVisibility(View.GONE);
+            stop.setVisibility(View.GONE);
         }
-        meta.setText(service.getString(R.string.bubble_meta, Format.duration(r.durationMs()), r.steps.size(),
-                Format.tokens(r.promptTokens() + r.completionTokens())));
+        if (cardShown) renderCard(r);
+    }
+
+    /** What the agent is doing now, in one line. */
+    private String currentLine(RunRecord r, boolean waiting) {
+        if (waiting) {
+            UserPrompt.Pending p = UserPrompt.pending();
+            return service.getString(p != null && !p.confirm ? R.string.pill_waiting_answer : R.string.pill_waiting_confirm);
+        }
+        if (RunState.paused()) return service.getString(R.string.pill_paused);
+        RunRecord.Step last = r.lastStep();
+        String intent = last == null ? "" : intent(last.reasoning);
+        return intent.isEmpty() ? service.getString(R.string.pill_starting) : intent;
+    }
+
+    /**
+     * The step's intention from the model's reasoning, which ends with what it does next ("设置已
+     * 打开，我点击「显示」进入显示设置。"): its last sentence, without "I" and filler.
+     */
+    static String intent(String reasoning) {
+        if (reasoning == null) return "";
+        String[] parts = reasoning.trim().split("[。！？!?\\n]|(?<=[a-z])\\.\\s");
+        for (int i = parts.length - 1; i >= 0; i--) {
+            String s = parts[i].trim();
+            if (s.length() < 2) continue;
+            // What follows the last "我" (I): "屏幕已打开，因此我先点击…" -> "先点击…".
+            int me = s.lastIndexOf('我');
+            if (me >= 0 && s.length() - me > 3) s = s.substring(me + 1).trim();
+            int i_ = s.lastIndexOf(" I ");
+            if (i_ >= 0 && s.length() - i_ > 6) s = s.substring(i_ + 1).trim();
+            // The last clause is the action: "设置首页已打开，点击「显示」" -> "点击「显示」".
+            int comma = s.lastIndexOf('，');
+            if (comma >= 0 && s.length() - comma > 4) s = s.substring(comma + 1).trim();
+            s = s.replaceFirst("^(我先|我将|我会|我再|我要|我|现在|接下来|然后|因此|所以|再|先|并|I will |I'll |I )", "").trim();
+            if (s.length() >= 2) return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+        }
+        return "";
+    }
+
+    private static String firstLine(String s) {
+        int nl = s.indexOf('\n');
+        return nl > 0 ? s.substring(0, nl) : s;
+    }
+
+    // ------------------------------------------------------------------ card
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void wireCard() {
+        card.findViewById(R.id.card_stop).setOnClickListener(v -> {
+            if (RunState.isRunning()) {
+                AgentService.stop(service);
+            } else {
+                resultUntil = 0;
+                render();
+            }
+        });
+        card.findViewById(R.id.card_details).setOnClickListener(v -> {
+            RunRecord r = RunState.current();
+            if (r != null) openDetails(r);
+        });
+    }
+
+    private void showCard() {
+        if (cardShown || !attached || pill.getVisibility() != View.VISIBLE) return;
+        renderCard(RunState.current());
+        wm.addView(card, cardLp);
+        cardShown = true;
+    }
+
+    private void hideCard() {
+        if (!cardShown) return;
+        wm.removeView(card);
+        cardShown = false;
+    }
+
+    private void renderCard(RunRecord r) {
+        if (r == null) return;
+        ((TextView) card.findViewById(R.id.card_task)).setText(r.task);
+        LinearLayout steps = card.findViewById(R.id.card_steps);
+        steps.removeAllViews();
+        // Earlier steps are done; while running, the latest one is what the pill says now.
+        List<RunRecord.Step> all = r.steps;
+        int done = r.isRunning() ? all.size() - 1 : all.size();
+        for (int i = Math.max(0, done - CARD_STEPS + 1); i < done; i++) {
+            String line = intent(all.get(i).reasoning);
+            if (!line.isEmpty()) steps.addView(stepRow("✓  " + line, R.color.pill_text_dim));
+        }
+        if (r.isRunning()) {
+            steps.addView(stepRow("•  " + currentLine(r, RunState.phase() == RunState.Phase.WAITING_USER), R.color.pill_text));
+        } else {
+            steps.removeAllViews();
+            String answer = r.answer == null || r.answer.trim().isEmpty() ? Format.status(service, r.status) : r.answer.trim();
+            TextView a = stepRow(answer, R.color.pill_text);
+            a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            a.setMaxLines(8);
+            steps.addView(a);
+        }
+        TextView stop = card.findViewById(R.id.card_stop);
+        stop.setText(r.isRunning() ? R.string.pill_stop : R.string.pill_close);
+        stop.setBackgroundResource(r.isRunning() ? R.drawable.task_card_stop_bg : R.drawable.task_card_close_bg);
+    }
+
+    private TextView stepRow(String text, int color) {
+        TextView t = new TextView(service);
+        t.setText(text);
+        t.setTextColor(service.getColor(color));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, dp(3), 0, dp(3));
+        return t;
+    }
+
+    private void openDetails(RunRecord r) {
+        hideCard();
+        resultUntil = 0;
+        render();
+        service.startActivity(new Intent(service, RunDetailActivity.class)
+                .putExtra(RunDetailActivity.EXTRA_RUN_ID, r.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     private int dp(int v) {

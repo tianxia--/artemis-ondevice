@@ -16,4 +16,10 @@
     <color name="bar_obs">#94A3B8</color>
     <color name="bar_llm">#4F46E5</color>
     <color name="bar_act">#22C55E</color>
+    <color name="pill_surface">#16161F</color>
+    <color name="pill_text">#FFFFFF</color>
+    <color name="pill_text_dim">#9CA3C9</color>
+    <color name="pill_accent">#A5B4FC</color>
+    <color name="pill_success">#4ADE80</color>
+    <color name="pill_danger">#F87171</color>
 </resources>
