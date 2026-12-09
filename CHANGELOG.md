@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- A brighter look: a light blue background, rounder cards, a stronger blue, round buttons, and colored tiles for the suggested tasks. Home opens with what the app is for in one line; the model name and token and cost figures are no longer on Home or in the recent tasks. Task details lead with the result; the model, metrics, timing chart, tool calls and per-step timings are under Developer info.
 - The floating bubble is now a status pill at the top of the screen, shown only while a task runs. It says in one line what the agent is doing (from its own reasoning, not tool logs), with the step and a Stop button; tapping it lists the last steps without pausing the task. At the end it shows the result where you are, with the whole answer for 10 seconds, instead of taking you back to the app. Nothing is on screen when idle. The setting is now called Task status bar.
 - Setting up a model service is clearer:
   - "Fetch models" opens a list to pick from (searchable, nothing ticked) instead of adding every model the service has. Models that can neither run tasks nor hold a call (speech recognition, speech synthesis, live translation, embeddings) are left out of the list.

@@ -227,7 +227,7 @@
     <string name="ask_title">Artemis 想问你</string>
     <string name="ask_stop">停止任务</string>
     <string name="setting_confirm">敏感操作前确认</string>
-    <string name="setting_confirm_hint">发送消息、打电话、付款、购买、删除、发布、邀请、修改设置之前，先在屏幕底部请你确认；3 分钟没有回答就不执行。</string>
+    <string name="setting_confirm_hint">发消息、打电话、花钱、删除、发布，或改密码、权限这类影响别人、撤销不了、涉及安全的操作，先在屏幕底部请你确认；3 分钟没有回答就停止任务。你明确要求的普通设置（如深色模式）不再确认。</string>
     <!-- Usage and limits -->
     <string name="usage_open">模型用量与上限</string>
     <string name="usage_title">模型用量</string>
@@ -447,7 +447,7 @@
     <string name="cat_skills">技能与经验</string>
     <string name="cat_mcp">连接其他工具</string>
     <string name="cat_general">通用</string>
-    <string name="cat_run_summary">截图%1$s · 悬浮球%2$s · 敏感操作确认%3$s</string>
+    <string name="cat_run_summary">截图%1$s · 状态条%2$s · 敏感操作确认%3$s</string>
     <string name="cat_voice_summary">唤醒：%1$s · 通话：%2$s</string>
     <string name="cat_skills_summary">%1$d 个技能 · %2$d 条经验</string>
     <string name="cat_mcp_summary">MCP 服务%1$s，让电脑上的 AI 工具操作这台手机</string>
@@ -475,4 +475,7 @@
     <string name="pill_details">查看详情</string>
     <string name="pill_stop">停止</string>
     <string name="pill_close">关闭</string>
+    <string name="home_subtitle">说一句话，我帮你在手机上点完</string>
+    <string name="detail_dev_show">开发者信息 ▾</string>
+    <string name="detail_dev_hide">收起开发者信息 ▴</string>
 </resources>

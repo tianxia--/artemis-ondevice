@@ -223,7 +223,7 @@
     <string name="ask_title">Artemis has a question</string>
     <string name="ask_stop">Stop the task</string>
     <string name="setting_confirm">Confirm sensitive actions</string>
-    <string name="setting_confirm_hint">Before sending a message, calling, paying, buying, deleting, posting, inviting or changing a setting, asks you at the bottom of the screen; with no answer in 3 minutes it is not done.</string>
+    <string name="setting_confirm_hint">Before anything that reaches other people, spends money, deletes, cannot be undone or touches security (messages, calls, payments, posts, passwords, permissions), asks you at the bottom of the screen; with no answer in 3 minutes the task stops. Ordinary settings you asked for, like dark mode, are not asked.</string>
     <!-- Usage and limits -->
     <string name="usage_open">Model usage and limits</string>
     <string name="usage_title">Model usage</string>
@@ -443,7 +443,7 @@
     <string name="cat_skills">Skills and experience</string>
     <string name="cat_mcp">Connect other tools</string>
     <string name="cat_general">General</string>
-    <string name="cat_run_summary">Screenshots %1$s · bubble %2$s · confirm sensitive actions %3$s</string>
+    <string name="cat_run_summary">Screenshots %1$s · status bar %2$s · confirm sensitive actions %3$s</string>
     <string name="cat_voice_summary">Wake-up: %1$s · calls: %2$s</string>
     <string name="cat_skills_summary">Skills: %1$d · lessons: %2$d</string>
     <string name="cat_mcp_summary">MCP server %1$s, lets AI tools on a computer use this phone</string>
@@ -471,4 +471,7 @@
     <string name="pill_details">Details</string>
     <string name="pill_stop">Stop</string>
     <string name="pill_close">Close</string>
+    <string name="home_subtitle">Say it once, and it gets done on your phone</string>
+    <string name="detail_dev_show">Developer info ▾</string>
+    <string name="detail_dev_hide">Hide developer info ▴</string>
 </resources>

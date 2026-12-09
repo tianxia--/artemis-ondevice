@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's page background: light blue at the top fading to near white. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:centerColor="@color/bg_mid"
+        android:centerY="0.35"
+        android:endColor="@color/bg_bottom"
+        android:startColor="@color/bg_top" />
+</shape>

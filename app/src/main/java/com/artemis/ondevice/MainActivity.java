@@ -168,10 +168,18 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
     private void addSuggestion(ChipGroup group, String text, boolean skill) {
         Chip c = new Chip(this);
         c.setText(text);
-        if (skill) {
-            c.setChipIcon(getDrawable(R.drawable.ic_replay));
-            c.setChipIconTintResource(R.color.brand);
-        }
+        // Colored tiles, one color after another, like a launcher's shortcuts.
+        int[][] tones = {
+                {R.color.tile_blue_bg, R.color.tile_blue_fg}, {R.color.tile_teal_bg, R.color.tile_teal_fg},
+                {R.color.tile_orange_bg, R.color.tile_orange_fg}, {R.color.tile_violet_bg, R.color.tile_violet_fg}};
+        int[] tone = tones[group.getChildCount() % tones.length];
+        c.setChipBackgroundColorResource(tone[0]);
+        c.setTextColor(getColor(tone[1]));
+        c.setChipStrokeWidth(0f);
+        c.setChipCornerRadius(getResources().getDisplayMetrics().density * 14);
+        c.setChipMinHeight(getResources().getDisplayMetrics().density * 40);
+        c.setChipIcon(getDrawable(skill ? R.drawable.ic_replay : R.drawable.ic_spark));
+        c.setChipIconTintResource(tone[1]);
         c.setOnClickListener(v -> {
             taskInput.setText(text);
             taskInput.setSelection(taskInput.length());
@@ -387,8 +395,7 @@ public class MainActivity extends AppCompatActivity implements RunState.Listener
             h.task.setText(r.task);
             h.answer.setText(r.answer.isEmpty() ? Format.status(MainActivity.this, r.status) : r.answer);
             h.meta.setText(Format.when(MainActivity.this, r.startedAt) + " · " + Format.duration(r.durationMs())
-                    + " · " + getString(R.string.n_steps, r.steps.size())
-                    + " · " + Format.tokens(r.promptTokens() + r.completionTokens()) + " tok");
+                    + " · " + getString(R.string.n_steps, r.steps.size()));
             Format.badge(h.badge, h.icon, r.status);
             h.itemView.setOnClickListener(v -> openRun(r.id));
         }

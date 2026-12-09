@@ -161,6 +161,9 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
 
     // ------------------------------------------------------------------ header
 
+    /** Whether the developer info under the answer is unfolded. */
+    private boolean devShown;
+
     private void bindHeader(View h) {
         RunRecord r = run;
         if (r == null) return;
@@ -177,6 +180,18 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
                 + (r.screenshot ? "" : " · text-only"));
         h.findViewById(R.id.answer_card).setVisibility(r.isRunning() ? View.GONE : View.VISIBLE);
         ((TextView) h.findViewById(R.id.answer)).setText(r.answer.isEmpty() ? getString(R.string.no_answer) : r.answer);
+        // Model, metrics and timing are for troubleshooting: folded until asked for.
+        TextView devToggle = h.findViewById(R.id.dev_toggle);
+        View devInfo = h.findViewById(R.id.dev_info);
+        devInfo.setVisibility(devShown ? View.VISIBLE : View.GONE);
+        devToggle.setText(devShown ? R.string.detail_dev_hide : R.string.detail_dev_show);
+        devToggle.setOnClickListener(v -> {
+            devShown = !devShown;
+            devInfo.setVisibility(devShown ? View.VISIBLE : View.GONE);
+            devToggle.setText(devShown ? R.string.detail_dev_hide : R.string.detail_dev_show);
+            RecyclerView.Adapter<?> a = ((RecyclerView) findViewById(R.id.list)).getAdapter();
+            if (a != null && a.getItemCount() > 1) a.notifyItemRangeChanged(1, a.getItemCount() - 1);
+        });
 
         GridLayout grid = h.findViewById(R.id.metrics);
         grid.removeAllViews();
@@ -261,8 +276,11 @@ public class RunDetailActivity extends AppCompatActivity implements RunState.Lis
                     String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
             ((TextView) v.findViewById(R.id.step_title)).setText(
                     s.replayed ? title + " · " + getString(R.string.step_replayed) : title);
-            ((TextView) v.findViewById(R.id.step_actions)).setText(
-                    s.actions.isEmpty() ? "(no tool call)" : TextUtils.join("\n", s.actions));
+            TextView actions = v.findViewById(R.id.step_actions);
+            actions.setText(s.actions.isEmpty() ? "(no tool call)" : TextUtils.join("\n", s.actions));
+            // Tool calls and timings are developer info; the reasoning says the same in plain words.
+            actions.setVisibility(devShown || s.reasoning.isEmpty() ? View.VISIBLE : View.GONE);
+            v.findViewById(R.id.step_timing).setVisibility(devShown ? View.VISIBLE : View.GONE);
             TextView reasoning = v.findViewById(R.id.step_reasoning);
             reasoning.setText(s.reasoning);
             reasoning.setVisibility(s.reasoning.isEmpty() ? View.GONE : View.VISIBLE);

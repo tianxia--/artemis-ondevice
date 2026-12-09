@@ -1,25 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#4F46E5</color>
-    <color name="brand_container">#E0E7FF</color>
-    <color name="on_brand_container">#1E1B4B</color>
+    <color name="brand">#2F6BFF</color>
+    <color name="brand_container">#E6EEFF</color>
+    <color name="on_brand_container">#0B2A6B</color>
     <color name="success">#16A34A</color>
     <color name="success_container">#DCFCE7</color>
     <color name="danger">#DC2626</color>
     <color name="danger_container">#FEE2E2</color>
     <color name="neutral">#64748B</color>
-    <color name="surface">#F8FAFC</color>
+    <color name="surface">#F4F7FF</color>
     <color name="surface_card">#FFFFFF</color>
-    <color name="outline">#E2E8F0</color>
-    <color name="text_primary">#0F172A</color>
-    <color name="text_secondary">#64748B</color>
+    <color name="outline">#E6EBF5</color>
+    <color name="text_primary">#111833</color>
+    <color name="text_secondary">#6B7590</color>
     <color name="bar_obs">#94A3B8</color>
-    <color name="bar_llm">#4F46E5</color>
+    <color name="bar_llm">#2F6BFF</color>
     <color name="bar_act">#22C55E</color>
     <color name="pill_surface">#16161F</color>
     <color name="pill_text">#FFFFFF</color>
     <color name="pill_text_dim">#9CA3C9</color>
-    <color name="pill_accent">#A5B4FC</color>
+    <color name="pill_accent">#8FB0FF</color>
     <color name="pill_success">#4ADE80</color>
     <color name="pill_danger">#F87171</color>
+    <color name="bg_top">#D9E5FF</color>
+    <color name="bg_mid">#EEF3FF</color>
+    <color name="bg_bottom">#F7F9FF</color>
+    <color name="tile_blue_bg">#E6EEFF</color>
+    <color name="tile_blue_fg">#2F6BFF</color>
+    <color name="tile_teal_bg">#E2F6F0</color>
+    <color name="tile_teal_fg">#0E9F74</color>
+    <color name="tile_orange_bg">#FFF0E2</color>
+    <color name="tile_orange_fg">#E07A12</color>
+    <color name="tile_violet_bg">#EFEAFF</color>
+    <color name="tile_violet_fg">#6E4FF0</color>
 </resources>
