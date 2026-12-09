@@ -6,10 +6,21 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
+A calmer, faster agent: a status pill at the top instead of the floating bubble, a brighter look, one-step shortcuts for common jobs, fewer needless confirmations, tasks that stop instead of going round in circles, several voiceprints, and updates from inside the app.
+
+**New: the status pill and shortcuts / 新增：顶部状态条和常用操作直达** — while a task runs, a pill at the top says in plain words what the agent is doing, with a Stop button; at the end it shows the answer where you are. Alarms, timers, web searches, new contacts and events, and settings pages now take one or two steps (an alarm 2 steps instead of 7, a new contact 3 instead of 29). / 执行任务时，屏幕顶部的胶囊用一句话说明正在做什么，随时可以停止；结束后在当前界面直接显示结果。闹钟、计时器、网页搜索、新建联系人和日程、打开设置页只需一两步（闹钟从 7 步到 2 步，新建联系人从 29 步到 3 步）。
+
+### Upgrading from 0.4.0
+- The floating bubble is gone: the status pill shows only while a task runs, and nothing is on screen when idle. Its switch is now Settings > Running tasks > Task status bar. With it on, a finished task leaves you where it ended instead of opening Artemis.
+- Confirmation cards are for what reaches other people, spends money, deletes, cannot be undone or touches security. Ordinary settings you asked for (dark mode, brightness, Wi-Fi) and saving your own contact or alarm no longer ask. A card nobody answers in 3 minutes stops the task.
+- Your voiceprint is kept as the first person in Settings > Voice. Once voiceprints are recorded, only those people can wake the phone with the wake word.
+- From this version on, Settings > General > Check for updates downloads new releases from GitHub, checks them and hands them to the system installer. 0.4.0 has no updater, so install this one from the release page.
+
 ### Added
 - Shortcuts for common jobs: an alarm or timer is set through the clock app in one step, a web search opens in the phone's search app (Bing when there is none), a new contact or calendar event opens with its fields filled in (then the agent taps Save), and a settings page opens directly (Wi-Fi, Bluetooth, display, sound, battery, storage, apps, location, date, language, accessibility, about phone, mobile network, airplane mode, developer options). On the emulator an alarm took 2 steps instead of 7 and a new contact 3 instead of 29.
 - A task stops at once with a plain reason when the phone is locked with a PIN or password, or when the screen cannot be seen at all (the accessibility service looks on but has stopped working, common after an update), instead of spending steps on an empty screen.
-
 - Unit tests for the plain logic (the status line taken from the model's reasoning, the no-progress guard, the voiceprint windows, which taps ask for confirmation), run in CI with `./gradlew testDebugUnitTest`.
 
 ### Changed
@@ -182,7 +193,8 @@ First public release.
 - Base URL masked on screen by default and removed from error messages.
 - WeChat, QQ and Alipay are never operated.
 
-[Unreleased]: https://github.com/tianxia--/artemis-ondevice/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/tianxia--/artemis-ondevice/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/tianxia--/artemis-ondevice/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tianxia--/artemis-ondevice/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tianxia--/artemis-ondevice/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/tianxia--/artemis-ondevice/compare/v0.1.0...v0.2.0
