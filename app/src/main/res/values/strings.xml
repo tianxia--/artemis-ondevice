@@ -478,4 +478,6 @@
     <string name="home_subtitle">说一句话，我帮你在手机上点完</string>
     <string name="detail_dev_show">开发者信息 ▾</string>
     <string name="detail_dev_hide">收起开发者信息 ▴</string>
+    <string name="stopped_a11y_broken">看不到屏幕：无障碍服务看起来开着，但已经不工作了（应用更新后常见）。请在系统设置 > 无障碍里把 Artemis 关掉再打开。</string>
+    <string name="stopped_locked">手机锁着屏，先解锁再让我做。</string>
 </resources>

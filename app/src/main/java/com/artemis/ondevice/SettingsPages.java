@@ -19,14 +19,14 @@ final class SettingsPages {
 
     static final String EXTRA_PAGE = "page";
 
-    /** Key, title, icon, container in activity_settings.xml. */
+    /** Key, title, icon, container in activity_settings.xml, icon tile background and icon color. */
     private static final Object[][] PAGES = {
-            {"model", R.string.cat_model, R.drawable.ic_spark, R.id.page_model},
-            {"run", R.string.cat_run, R.drawable.ic_play, R.id.page_run},
-            {"voice", R.string.cat_voice, R.drawable.ic_mic, R.id.page_voice},
-            {"skills", R.string.cat_skills, R.drawable.ic_lightbulb, R.id.page_skills},
-            {"mcp", R.string.cat_mcp, R.drawable.ic_link, R.id.page_mcp},
-            {"general", R.string.cat_general, R.drawable.ic_settings, R.id.page_general},
+            {"model", R.string.cat_model, R.drawable.ic_spark, R.id.page_model, R.color.tile_blue_bg, R.color.tile_blue_fg},
+            {"run", R.string.cat_run, R.drawable.ic_play, R.id.page_run, R.color.tile_teal_bg, R.color.tile_teal_fg},
+            {"voice", R.string.cat_voice, R.drawable.ic_mic, R.id.page_voice, R.color.tile_orange_bg, R.color.tile_orange_fg},
+            {"skills", R.string.cat_skills, R.drawable.ic_lightbulb, R.id.page_skills, R.color.tile_violet_bg, R.color.tile_violet_fg},
+            {"mcp", R.string.cat_mcp, R.drawable.ic_link, R.id.page_mcp, R.color.tile_pink_bg, R.color.tile_pink_fg},
+            {"general", R.string.cat_general, R.drawable.ic_settings, R.id.page_general, R.color.tile_gray_bg, R.color.tile_gray_fg},
     };
 
     private SettingsPages() {}
@@ -53,7 +53,11 @@ final class SettingsPages {
         for (Object[] p : PAGES) {
             String key = (String) p[0];
             View row = inflater.inflate(R.layout.item_category, list, false);
-            ((ImageView) row.findViewById(R.id.category_icon)).setImageResource((int) p[2]);
+            ImageView icon = row.findViewById(R.id.category_icon);
+            icon.setImageResource((int) p[2]);
+            icon.setColorFilter(ctx.getColor((int) p[5]));
+            row.findViewById(R.id.category_tile).setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(ctx.getColor((int) p[4])));
             ((TextView) row.findViewById(R.id.category_title)).setText((int) p[1]);
             ((TextView) row.findViewById(R.id.category_summary)).setText(summary(ctx, key));
             row.setOnClickListener(v -> ctx.startActivity(open(ctx, key)));

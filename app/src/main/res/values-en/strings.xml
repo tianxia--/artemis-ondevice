@@ -474,4 +474,6 @@
     <string name="home_subtitle">Say it once, and it gets done on your phone</string>
     <string name="detail_dev_show">Developer info ▾</string>
     <string name="detail_dev_hide">Hide developer info ▴</string>
+    <string name="stopped_a11y_broken">Can\'t see the screen: the accessibility service looks on but has stopped working (common after an update). Turn Artemis off and on again in Settings > Accessibility.</string>
+    <string name="stopped_locked">The phone is locked. Unlock it, then ask again.</string>
 </resources>

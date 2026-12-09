@@ -77,7 +77,7 @@ final class FlashLoop {
 
     /** Actions that may move to another screen; x,y targets after them in the same turn are stale. */
     private static final Set<String> NAVIGATING = new HashSet<>(Arrays.asList(
-            "tap", "long_press", "swipe", "back", "home", "open_app"));
+            "tap", "long_press", "swipe", "back", "home", "open_app", Shortcuts.TOOL));
     static final String MEMORY_TOOL = "update_memory";
     static final String ASK_TOOL = "ask_user";
     /** Copies the reading text on the screen into the run's collected text, with its own model call. */
@@ -196,6 +196,22 @@ final class FlashLoop {
                 long t0 = System.currentTimeMillis();
                 RunState.phase(RunState.Phase.OBSERVING);
                 Observation obs = Observation.capture(a11y);
+                String cannot = cannotSee();
+                if (cannot == null && blind(obs)) {
+                    // One more look: a screen in the middle of a transition can come back empty.
+                    Thread.sleep(1000);
+                    obs = Observation.capture(a11y);
+                    cannot = cannotSee();
+                    if (cannot == null && blind(obs)) {
+                        AppLog.w(AppLog.AGENT, "no screenshot and no elements twice; the accessibility service is not working");
+                        cannot = ctx.getString(R.string.stopped_a11y_broken);
+                    }
+                }
+                if (cannot != null) {
+                    status = RunRecord.FAILED;
+                    answer = cannot;
+                    break;
+                }
                 long tObs = System.currentTimeMillis();
                 if (MoneyGuard.isBlockedApp(ctx, obs.packageName)) {
                     AppLog.w(AppLog.AGENT, "money app in front; stopping");
@@ -660,6 +676,10 @@ final class FlashLoop {
                 + "by itself, so one call covers many screens. Use `extract_text` for a single screen. The text is collected "
                 + "and given to the user with your answer automatically: never copy it into memory or into finish. Check the "
                 + "result of read_pages, then continue or finish.\n"
+                + "4b. For an alarm, a timer, a web search, a new contact, a new calendar event or opening a settings "
+                + "page, call `shortcut` first: one call instead of many taps. After an alarm or timer says ok, call "
+                + "`finish`; a contact or event form opens filled in, so check it and tap Save; a search or settings "
+                + "page opens ready to read or change. Only if it FAILED, do it by hand in the app.\n"
                 + "5. You may call up to " + MAX_ACTIONS_PER_TURN + " action tools per turn (update_memory and extract_text do not count); "
                 + "they run in order, and the rest of the turn stops at the first failed or skipped action.\n"
                 + "6. If `type_text` reports no editable field, it has put your text on the clipboard: long-press the input "
@@ -1288,6 +1308,21 @@ final class FlashLoop {
         return (text.length() > 60 ? text.substring(text.length() - 60) : text).replace('\n', ' ');
     }
 
+    /** Nothing to see: no screenshot and no element list (a service that only looks connected). */
+    private static boolean blind(Observation obs) {
+        return obs.jpeg == null && obs.elements.isEmpty();
+    }
+
+    /** Why the agent cannot work on the screen now, or null: a lock screen with a PIN or password. */
+    private String cannotSee() {
+        android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
+        if (km != null && km.isKeyguardLocked() && km.isDeviceSecure()) {
+            AppLog.w(AppLog.AGENT, "the phone is locked; stopping");
+            return ctx.getString(R.string.stopped_locked);
+        }
+        return null;
+    }
+
     /** Share of elements two screens must have in common to count as the same screen. */
     static final float SAME_SCREEN = 0.8f;
 
@@ -1409,6 +1444,25 @@ final class FlashLoop {
                     .put(tool("open_app", "Launch an app on its start screen, by package name (e.g. com.android.settings) or launcher label.",
                             new JSONObject().put("app", prop("string", "Package name or app label.")),
                             new String[]{"app"}))
+                    .put(tool(Shortcuts.TOOL, "Do a common job in one call through Android's own shortcuts instead of tapping "
+                            + "through an app: alarm (sets it), timer (starts it), web_search (opens the results page), "
+                            + "new_contact / new_event (open a form filled in; then tap Save), settings (opens a settings page).",
+                            new JSONObject()
+                                    .put("kind", prop("string", "One of: " + Shortcuts.KINDS + "."))
+                                    .put("hour", prop("integer", "alarm: hour, 0-23."))
+                                    .put("minute", prop("integer", "alarm: minute, 0-59."))
+                                    .put("seconds", prop("integer", "timer: length in seconds."))
+                                    .put("label", prop("string", "alarm / timer: optional label."))
+                                    .put("query", prop("string", "web_search: what to search for."))
+                                    .put("name", prop("string", "new_contact: full name."))
+                                    .put("phone", prop("string", "new_contact: phone number as the user said it."))
+                                    .put("email", prop("string", "new_contact: optional email."))
+                                    .put("title", prop("string", "new_event: title."))
+                                    .put("begin", prop("string", "new_event: start, \"yyyy-MM-dd HH:mm\" local time."))
+                                    .put("end", prop("string", "new_event: optional end, same format (default: one hour)."))
+                                    .put("location", prop("string", "new_event: optional place."))
+                                    .put("page", prop("string", "settings: one of " + Shortcuts.PAGES + ".")),
+                            new String[]{"kind"}))
                     .put(tool("wait", "Wait for the UI to settle.",
                             new JSONObject().put("ms", prop("integer", "Milliseconds, 200-10000.")),
                             new String[]{"ms"}))

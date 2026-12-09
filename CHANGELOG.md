@@ -6,7 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Shortcuts for common jobs: an alarm or timer is set through the clock app in one step, a web search opens in the phone's search app (Bing when there is none), a new contact or calendar event opens with its fields filled in (then the agent taps Save), and a settings page opens directly (Wi-Fi, Bluetooth, display, sound, battery, storage, apps, location, date, language, accessibility, about phone, mobile network, airplane mode, developer options). On the emulator an alarm took 2 steps instead of 7 and a new contact 3 instead of 29.
+- A task stops at once with a plain reason when the phone is locked with a PIN or password, or when the screen cannot be seen at all (the accessibility service looks on but has stopped working, common after an update), instead of spending steps on an empty screen.
+
 ### Changed
+- Settings groups have colored icon tiles.
 - A brighter look: a light blue background, rounder cards, a stronger blue, round buttons, and colored tiles for the suggested tasks. Home opens with what the app is for in one line; the model name and token and cost figures are no longer on Home or in the recent tasks. Task details lead with the result; the model, metrics, timing chart, tool calls and per-step timings are under Developer info.
 - The floating bubble is now a status pill at the top of the screen, shown only while a task runs. It says in one line what the agent is doing (from its own reasoning, not tool logs), with the step and a Stop button; tapping it lists the last steps without pausing the task. At the end it shows the result where you are, with the whole answer for 10 seconds, instead of taking you back to the app. Nothing is on screen when idle. The setting is now called Task status bar.
 - Setting up a model service is clearer:

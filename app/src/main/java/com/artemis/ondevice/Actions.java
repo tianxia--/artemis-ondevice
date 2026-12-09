@@ -138,6 +138,8 @@ final class Actions {
                     }
                     return "open_app('" + app + "') ok -> " + pkg + " (ready after " + ms + "ms)";
                 }
+                case Shortcuts.TOOL:
+                    return Shortcuts.run(s, a);
                 case "wait": {
                     long ms = Math.max(200, Math.min(10_000, a.optLong("ms", 1000)));
                     settle(ms);

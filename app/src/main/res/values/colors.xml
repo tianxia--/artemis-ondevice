@@ -33,4 +33,8 @@
     <color name="tile_orange_fg">#E07A12</color>
     <color name="tile_violet_bg">#EFEAFF</color>
     <color name="tile_violet_fg">#6E4FF0</color>
+    <color name="tile_pink_bg">#FFE8F0</color>
+    <color name="tile_pink_fg">#D9407A</color>
+    <color name="tile_gray_bg">#EDF0F6</color>
+    <color name="tile_gray_fg">#56607A</color>
 </resources>
